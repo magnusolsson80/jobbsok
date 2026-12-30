@@ -443,6 +443,12 @@ export component SettingsWindow inherits Window {
     in-out property <string> include-terms;
     in-out property <string> exclude-terms;
     // AI
+    in-out property <int> provider-index;
+    in-out property <string> gemini-key;
+    in-out property <string> openai-key;
+    in-out property <string> gemini-model;
+    in-out property <string> openai-model;
+    in property <[string]> models;
     in-out property <int> model-index;
     in-out property <string> claude-path;
     in-out property <int> top-n;
@@ -478,7 +484,8 @@ export component SettingsWindow inherits Window {
     callback cancel();
     callback pick-cv();
     callback pick-sample();
-    callback check-claude();
+    callback check-ai();
+    callback fetch-models();
     callback reset-terms();
 
     VerticalLayout {
@@ -553,11 +560,39 @@ export component SettingsWindow inherits Window {
                 if root.tab == "ai" : VerticalLayout {
                     spacing: 16px;
                     Section {
-                        title: "Claude"; hint: "Bedömningar och brev görs av Claude via din Claude Code-inloggning. Annonstext, profil och CV skickas då till Anthropic. Det räknas mot ditt abonnemangs gräns, inte mot en API-faktura.";
+                        title: "Leverantör";
+                        hint: "Bedömningar och utkast kan göras av Claude (via Claude Code och din inloggning, ingen nyckel), Google Gemini eller OpenAI (med din egen API-nyckel). Gmail-funktionerna använder alltid Claude Code, oavsett vad du väljer här.";
+                        ComboBox { model: ["Claude (Claude Code, ingen nyckel)", "Google Gemini (API-nyckel)", "OpenAI (API-nyckel)"]; current-index <=> root.provider-index; }
+                    }
+                    if root.provider-index == 0 : Section {
+                        title: "Claude"; hint: "Görs via din Claude Code-inloggning. Annonstext, profil och CV skickas då till Anthropic. Det räknas mot ditt abonnemangs gräns, inte mot en API-faktura.";
                         Text { text: "Modell"; font-size: 12px; color: Palette.foreground.with-alpha(0.7); }
                         ComboBox { model: ["Sonnet – bäst balans mellan kvalitet och fart", "Haiku – snabbast, men enklare bedömningar", "Opus – mest noggrann, långsammare"]; current-index <=> root.model-index; }
                         Field { label: "Sökväg till claude (tomt = hitta automatiskt)"; value <=> root.claude-path; }
-                        HorizontalLayout { spacing: 10px; Button { text: "Kontrollera"; clicked => { root.check-claude(); } } Text { text: root.claude-status; wrap: word-wrap; vertical-alignment: center; color: Palette.foreground; } }
+                        HorizontalLayout { spacing: 10px; Button { text: "Kontrollera"; clicked => { root.check-ai(); } } Text { text: root.claude-status; wrap: word-wrap; vertical-alignment: center; color: Palette.foreground; } }
+                    }
+                    if root.provider-index == 1 : Section {
+                        title: "Google Gemini";
+                        hint: "Skaffa en API-nyckel i Google AI Studio. Annonstext, profil och CV skickas till Google när du ber om en bedömning eller ett utkast, och användningen debiteras enligt Googles villkor för din nyckel. Nyckeln sparas bara på din dator, i filen secrets.json i inställningsmappen (aldrig i säkerhetskopiorna). Miljövariabeln GEMINI_API_KEY går före.";
+                        Text { text: "API-nyckel"; font-size: 12px; color: Palette.foreground.with-alpha(0.7); }
+                        LineEdit { input-type: InputType.password; text <=> root.gemini-key; placeholder-text: "Klistra in din nyckel"; }
+                        Field { label: "Modell (namn, till exempel det du väljer i listan nedan)"; value <=> root.gemini-model; }
+                        HorizontalLayout { spacing: 10px; alignment: start; Button { text: "Hämta modeller"; clicked => { root.fetch-models(); } } Button { text: "Testa anslutningen"; clicked => { root.check-ai(); } } }
+                        if root.models.length > 0 : ComboBox { model: root.models; selected(v) => { root.gemini-model = v; } }
+                        Text { text: root.claude-status; wrap: word-wrap; color: Palette.foreground; }
+                    }
+                    if root.provider-index == 2 : Section {
+                        title: "OpenAI";
+                        hint: "Skaffa en API-nyckel hos OpenAI. Annonstext, profil och CV skickas till OpenAI när du ber om en bedömning eller ett utkast, och användningen debiteras enligt OpenAIs villkor för din nyckel. Nyckeln sparas bara på din dator, i filen secrets.json i inställningsmappen (aldrig i säkerhetskopiorna). Miljövariabeln OPENAI_API_KEY går före.";
+                        Text { text: "API-nyckel"; font-size: 12px; color: Palette.foreground.with-alpha(0.7); }
+                        LineEdit { input-type: InputType.password; text <=> root.openai-key; placeholder-text: "Klistra in din nyckel"; }
+                        Field { label: "Modell (namn, till exempel det du väljer i listan nedan)"; value <=> root.openai-model; }
+                        HorizontalLayout { spacing: 10px; alignment: start; Button { text: "Hämta modeller"; clicked => { root.fetch-models(); } } Button { text: "Testa anslutningen"; clicked => { root.check-ai(); } } }
+                        if root.models.length > 0 : ComboBox { model: root.models; selected(v) => { root.openai-model = v; } }
+                        Text { text: root.claude-status; wrap: word-wrap; color: Palette.foreground; }
+                    }
+                    Section {
+                        title: "Bedömning";
                         HorizontalLayout { spacing: 10px; SpinBox { minimum: 1; maximum: 50; value <=> root.top-n; } Text { text: "annonser vid “Bedöm översta”"; vertical-alignment: center; color: Palette.foreground; } }
                         HorizontalLayout { spacing: 10px; SpinBox { minimum: 0; maximum: 10; value <=> root.auto-ai; } Text { text: "nya annonser som bedöms automatiskt efter bakgrundssökningen (0 = av)"; wrap: word-wrap; vertical-alignment: center; color: Palette.foreground; } }
                     }

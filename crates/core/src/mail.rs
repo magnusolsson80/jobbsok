@@ -94,14 +94,14 @@ pub fn validate_mail(out: &Map<String, Value>, jobs: &[JobRow]) -> Vec<Value> {
 /// Looks for replies in Gmail for the given applications. Returns the validated results (only where a reply was found).
 pub fn check_mail(model: &str, name: &str, jobs: &[JobRow], configured: &str) -> Result<Vec<Value>, AiError> {
     if jobs.is_empty() { return Ok(vec![]); }
-    let data = claude::run(&build_mail_prompt(name, jobs), model, Some(&mail_schema()), 420, configured, true)?;
+    let data = crate::llm::run(&build_mail_prompt(name, jobs), model, Some(&mail_schema()), 420, configured, true)?;
     Ok(validate_mail(&gmail_object(&data)?, jobs))
 }
 
 /// Quick test that the Gmail connector can be read (without reading any mail content).
 pub fn check_gmail(model: &str, configured: &str) -> (bool, String) {
     let prompt = "Sök i Gmail med search_threads efter 'newer_than:1d'. Svara ENDAST med ett heltal: antalet trådar (0 om inga). Läs inga meddelanden.";
-    match claude::run(prompt, model, None, 90, configured, true) {
+    match crate::llm::run(prompt, model, None, 90, configured, true) {
         Err(e) => (false, e.0),
         Ok(d) if Regex::new(r"^\s*\d+\s*$").unwrap().is_match(d["result"].as_str().unwrap_or("")) => (true, "Gmail är ansluten (endast läsning)".into()),
         Ok(_) => (false, GMAIL_NOT_CONNECTED.into()),
@@ -192,7 +192,7 @@ pub struct Reply {
 pub fn draft_reply(model: &str, name: &str, job: &JobRow, answers: &Answers, sender: &[String], configured: &str, cv: &str, profile: &str, description: &str) -> Result<Reply, AiError> {
     let thread_id = job.mail.as_ref().and_then(|m| m["thread_id"].as_str()).unwrap_or("");
     let desc = if description.is_empty() { &job.description } else { description };
-    let data = claude::run(&build_reply_prompt(name, job, thread_id, cv, profile, desc), model, Some(&reply_schema()), 360, configured, true)?;
+    let data = crate::llm::run(&build_reply_prompt(name, job, thread_id, cv, profile, desc), model, Some(&reply_schema()), 360, configured, true)?;
     let out = gmail_object(&data)?;
     if !out.get("found").and_then(Value::as_bool).unwrap_or(false) {
         return Err(AiError("Hittade inget mejl från arbetsgivaren att svara på. Kontrollera svaret i Gmail och försök igen.".into()));

@@ -2,7 +2,7 @@
 use regex::Regex;
 use std::collections::HashSet;
 
-use crate::claude::{self, AiError};
+use crate::claude::AiError;
 use crate::store::JobRow;
 
 /// Words that mark a paragraph of a sample letter as private (family, home life). Paragraphs with them are not used as a style reference.
@@ -90,7 +90,7 @@ pub fn write_letter(model: &str, name: &str, cv: &str, sample: &str, job: &JobRo
     let lang = lang.unwrap_or_else(|| detect_language(if description.is_empty() { &job.title } else { description }));
     let safe = if !sample.is_empty() && lang == "sv" { sanitize_sample(sample, private_words) } else { String::new() };
     let ask = |sample_text: &str| -> Result<String, AiError> {
-        let data = claude::run(&build_prompt(name, cv, sample_text, job, description, lang), model, None, 240, configured, false)?;
+        let data = crate::llm::run(&build_prompt(name, cv, sample_text, job, description, lang), model, None, 240, configured, false)?;
         let text = data["result"].as_str().unwrap_or("").trim().to_string();
         if text.is_empty() { Err(AiError("Claude returnerade ingen text.".into())) } else { Ok(text) }
     };

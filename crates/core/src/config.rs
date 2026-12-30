@@ -28,6 +28,9 @@ pub struct Config {
     pub rate_sleep_ms: u64,
     pub full_scan: bool,
     pub ai_model: String,
+    pub ai_provider: String,
+    pub gemini_model: String,
+    pub openai_model: String,
     pub claude_path: String,
     pub ai_top_n: i64,
     pub auto_refresh_hours: i64,
@@ -71,6 +74,9 @@ impl Default for Config {
             rate_sleep_ms: 200,
             full_scan: true,
             ai_model: sonnet(),
+            ai_provider: "claude".into(),
+            gemini_model: String::new(),
+            openai_model: String::new(),
             claude_path: String::new(),
             ai_top_n: top_n(),
             auto_refresh_hours: hours(),
@@ -111,4 +117,49 @@ pub fn load() -> Config {
 pub fn save(cfg: &Config) -> std::io::Result<()> {
     let text = serde_json::to_string_pretty(cfg).map_err(std::io::Error::other)?;
     std::fs::write(paths::config_dir().join("config.json"), text)
+}
+
+impl Config {
+    /// The model to call, as `sonnet`/`haiku`/`opus` (Claude Code), `gemini:<model>` or `openai:<model>`.
+    pub fn model_spec(&self) -> String {
+        match self.ai_provider.as_str() {
+            "gemini" => format!("gemini:{}", self.gemini_model.trim()),
+            "openai" => format!("openai:{}", self.openai_model.trim()),
+            _ => self.ai_model.clone(),
+        }
+    }
+
+    /// A short name for messages: "Claude sonnet", "Gemini gemini-2.5-flash", "OpenAI gpt-…".
+    pub fn ai_label(&self) -> String {
+        match self.ai_provider.as_str() {
+            "gemini" => format!("Gemini {}", self.gemini_model.trim()),
+            "openai" => format!("OpenAI {}", self.openai_model.trim()),
+            _ => format!("Claude {}", self.ai_model),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn model_spec_follows_the_chosen_provider() {
+        let mut c = Config::default();
+        assert_eq!((c.model_spec().as_str(), c.ai_label().as_str()), ("sonnet", "Claude sonnet"));
+        c.ai_provider = "gemini".into();
+        c.gemini_model = " gemini-x ".into();
+        assert_eq!((c.model_spec().as_str(), c.ai_label().as_str()), ("gemini:gemini-x", "Gemini gemini-x"));
+        c.ai_provider = "openai".into();
+        c.openai_model = "gpt-y".into();
+        assert_eq!(c.model_spec(), "openai:gpt-y");
+        c.ai_provider = "okänd".into();
+        assert_eq!(c.model_spec(), "sonnet", "an unknown value falls back to Claude");
+    }
+
+    #[test]
+    fn old_config_files_without_the_new_keys_still_load() {
+        let c: Config = serde_json::from_str(r#"{"ai_model": "haiku", "sender_name": "A"}"#).unwrap();
+        assert_eq!((c.ai_provider.as_str(), c.ai_model.as_str(), c.sender_name.as_str()), ("claude", "haiku", "A"));
+    }
 }

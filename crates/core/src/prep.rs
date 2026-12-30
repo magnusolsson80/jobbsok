@@ -62,7 +62,7 @@ pub fn build_prompt(name: &str, cv: &str, job: &JobRow, description: &str, lang:
 pub fn prepare_interview(model: &str, name: &str, cv: &str, job: &JobRow, description: &str, configured: &str,
                          lang: Option<&str>, assessment: Option<&Value>) -> Result<Value, AiError> {
     let lang = lang.unwrap_or_else(|| detect_language(if description.is_empty() { &job.title } else { description }));
-    let data = claude::run(&build_prompt(name, cv, job, description, lang, assessment), model, Some(&schema()), 300, configured, false)?;
+    let data = crate::llm::run(&build_prompt(name, cv, job, description, lang, assessment), model, Some(&schema()), 300, configured, false)?;
     let mut r = claude::structured(&data)?;
     let missing: Vec<&str> = ["pitch", "questions", "gaps", "ask_them"].into_iter().filter(|k| !r.contains_key(*k)).collect();
     let no_questions = r.get("questions").and_then(Value::as_array).is_none_or(|a| a.is_empty());

@@ -8,7 +8,7 @@ use crate::jobtech::{self, Api};
 use crate::{profile, Store};
 
 /// Errors that retrying will not fix (logged out, limit reached, Claude missing): the batch stops.
-const FATAL: [&str; 3] = ["inte inloggat", "hittades inte", "gräns"];
+const FATAL: [&str; 5] = ["inte inloggat", "hittades inte", "gräns", "API-nyckel", "Välj en"];
 
 pub struct Batch { pub done: usize, pub errors: usize, pub last_error: String }
 
@@ -29,7 +29,7 @@ pub fn assess_jobs(store: &Store, cfg: &Config, ids: &[String], cancel: &AtomicB
                     description = full;
                 }
             }
-            let result = assess::assess_job(&cfg.ai_model, name, &cfg.goal_text, &profile, &job, &description, &cfg.claude_path)?;
+            let result = assess::assess_job(&cfg.model_spec(), name, &cfg.goal_text, &profile, &job, &description, &cfg.claude_path)?;
             store.save_ai(id, &result).map_err(|e| AiError(format!("Kunde inte spara: {e}")))
         })();
         match outcome {
@@ -71,12 +71,12 @@ pub fn generate_doc(store: &Store, cfg: &Config, id: &str, doc: Doc, instruction
     match doc {
         Doc::Letter => {
             let sample = profile::read_text(&crate::paths::config_dir().join("brevmall.txt"));
-            let text = crate::letter::write_letter(&cfg.ai_model, &name, &cv, &sample, &job, &description, &cfg.claude_path, None, &cfg.private_words)?;
+            let text = crate::letter::write_letter(&cfg.model_spec(), &name, &cv, &sample, &job, &description, &cfg.claude_path, None, &cfg.private_words)?;
             store.set_letter(id, &text).map_err(save)?;
             Ok(text)
         }
         Doc::Prep => {
-            let prep = crate::prep::prepare_interview(&cfg.ai_model, &name, &cv, &job, &description, &cfg.claude_path, None, job.ai.as_ref())?;
+            let prep = crate::prep::prepare_interview(&cfg.model_spec(), &name, &cv, &job, &description, &cfg.claude_path, None, job.ai.as_ref())?;
             store.save_prep(id, &prep).map_err(save)?;
             Ok(crate::prep::to_text(&prep, Some(&job)))
         }
@@ -84,7 +84,7 @@ pub fn generate_doc(store: &Store, cfg: &Config, id: &str, doc: Doc, instruction
             let sender = [cfg.sender_name.clone(), cfg.sender_address.clone(), cfg.sender_phone.clone(), cfg.sender_email.clone()];
             let sender: Vec<String> = sender.into_iter().enumerate().filter(|(i, _)| *i != 1).map(|(_, v)| v).collect();   // no street address in a mail signature
             let apply = job.apply.clone().unwrap_or_else(|| serde_json::json!({}));
-            let mail = crate::compose::draft_apply_mail(&cfg.ai_model, &name, &cv, &job, &description, &apply, &sender, &cfg.claude_path)?;
+            let mail = crate::compose::draft_apply_mail(&cfg.model_spec(), &name, &cv, &job, &description, &apply, &sender, &cfg.claude_path)?;
             store.save_apply_mail(id, &mail).map_err(save)?;
             Ok(format!("Ämne: {}\n\n{}", mail["subject"].as_str().unwrap_or(""), mail["body"].as_str().unwrap_or("")))
         }
@@ -92,12 +92,12 @@ pub fn generate_doc(store: &Store, cfg: &Config, id: &str, doc: Doc, instruction
             let thanks = job.user_state == "intervju";
             let days = chrono::NaiveDateTime::parse_from_str(&job.stage_at, "%Y-%m-%dT%H:%M:%S").ok().map(|t| (chrono::Local::now().naive_local() - t).num_days());
             let kind = if thanks { crate::compose::FollowUp::Thanks } else { crate::compose::FollowUp::FollowUp };
-            let text = crate::compose::draft_followup(&cfg.ai_model, &name, &job, kind, days, &job.notes, &cfg.claude_path)?;
+            let text = crate::compose::draft_followup(&cfg.model_spec(), &name, &job, kind, days, &job.notes, &cfg.claude_path)?;
             store.set_json(&format!("followup:{id}"), &serde_json::json!(text)).map_err(save)?;
             Ok(text)
         }
         Doc::Cv => {
-            let tailored = crate::tailor::tailor_cv(&cfg.ai_model, &name, &cv, &job, &description, &cfg.claude_path, None, instruction)?;
+            let tailored = crate::tailor::tailor_cv(&cfg.model_spec(), &name, &cv, &job, &description, &cfg.claude_path, None, instruction)?;
             store.save_cv(id, &tailored).map_err(save)?;
             Ok(crate::tailor::to_text(&tailored, &name))
         }
@@ -124,7 +124,7 @@ pub fn check_mail_for(store: &Store, cfg: &Config, ids: Option<&[String]>, progr
     let jobs = mail_candidates(store, ids);
     let mut run = MailRun { new_replies: vec![], checked: 0, error: String::new() };
     for chunk in jobs.chunks(MAIL_CHUNK) {
-        let results = match crate::mail::check_mail(&cfg.ai_model, name, chunk, &cfg.claude_path) {
+        let results = match crate::mail::check_mail(&cfg.model_spec(), name, chunk, &cfg.claude_path) {
             Ok(r) => r,
             Err(e) => { run.error = e.0; return run; }
         };
@@ -152,5 +152,5 @@ pub fn draft_reply_for(store: &Store, cfg: &Config, id: &str) -> Result<crate::m
     if description.chars().count() < 400 && jobtech::has_remote_ad(id) {
         if let Some(full) = jobtech::fetch_ad(&mut Api::new(), id).map(|ad| jobtech::ad_description(&ad)).filter(|t| !t.is_empty()) { description = full; }
     }
-    crate::mail::draft_reply(&cfg.ai_model, &name, &job, &answers, &sender, &cfg.claude_path, &cv, &profile::prompt_text(&name), &description)
+    crate::mail::draft_reply(&cfg.model_spec(), &name, &job, &answers, &sender, &cfg.claude_path, &cv, &profile::prompt_text(&name), &description)
 }

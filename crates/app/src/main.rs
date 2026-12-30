@@ -180,13 +180,13 @@ fn start_assess(win: &MainWindow, store: Arc<Store>, ids: Vec<String>, cancel: A
     cancel.store(false, Ordering::Relaxed);
     win.set_ai_busy(true);
     let cfg = config::load();
-    win.set_search_status(format!("AI-bedömning 0/{} · Claude {}", ids.len(), cfg.ai_model).into());
+    win.set_search_status(format!("AI-bedömning 0/{} · {}", ids.len(), cfg.ai_label()).into());
     let weak = win.as_weak();
     std::thread::spawn(move || {
-        let model = cfg.ai_model.clone();
+        let model = cfg.ai_label();
         let progress_weak = weak.clone();
         let progress = move |n: usize, total: usize, _id: &str| {
-            let (w, msg) = (progress_weak.clone(), format!("AI-bedömning {n}/{total} · Claude {model}"));
+            let (w, msg) = (progress_weak.clone(), format!("AI-bedömning {n}/{total} · {model}"));
             let _ = slint::invoke_from_event_loop(move || { if let Some(w) = w.upgrade() { w.set_search_status(msg.into()); } });
         };
         let b = runner::assess_jobs(&store, &cfg, &ids, &cancel, &progress);
@@ -203,7 +203,7 @@ fn start_doc(win: &MainWindow, store: Arc<Store>, id: String, kind: &str) {
     let label = match doc { runner::Doc::Prep => "Intervjuförberedelse", runner::Doc::Cv => "Anpassat CV", runner::Doc::Letter => "Brev", runner::Doc::Apply => "Ansökningsmejl", runner::Doc::FollowUp => "Uppföljning" };
     let cfg = config::load();
     win.set_ai_busy(true);
-    win.set_search_status(format!("{label}: Claude {} arbetar …", cfg.ai_model).into());
+    win.set_search_status(format!("{label}: {} arbetar …", cfg.ai_label()).into());
     let weak = win.as_weak();
     std::thread::spawn(move || {
         let msg = match runner::generate_doc(&store, &cfg, &id, doc, "") {

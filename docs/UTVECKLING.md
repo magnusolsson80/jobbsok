@@ -112,3 +112,20 @@ Not code signed: macOS asks you to confirm the first start (right-click, Open) a
 Verified here (Linux): the binary needs only libc/libm/libgcc_s; it starts and renders identically when fontconfig cannot be loaded;
 the packages (file lists, desktop file, AppStream) and the binary extracted from the `.deb` run. The macOS and Windows scripts and the
 workflow are syntax-checked only; they have not been run on those systems.
+
+## AI providers (Claude, Google Gemini, OpenAI)
+`llm.rs` is the one door to the AI. The model is a string: `sonnet`/`haiku`/`opus` (Claude Code, the user's login, no key),
+`gemini:<model>` or `openai:<model>` (the web APIs with the user's own key). `Config::model_spec()` builds it from `ai_provider`,
+`ai_model`, `gemini_model` and `openai_model`; every call site goes through `llm::run`, which has the same arguments and result shape
+as `claude::run` (`result` text, plus `structured_output` when a schema was given), so the rest of the program is unchanged.
+- Gemini: `generateContent` with `systemInstruction`, `responseMimeType: application/json` and a `responseSchema` (types upper-cased,
+  value ranges removed). OpenAI: chat completions with a strict `json_schema` (every object `additionalProperties: false`, all
+  fields required); if the API refuses the schema, one retry in plain JSON mode with the schema in the prompt.
+- Keys: `secrets.json` (mode 0600 on Linux and macOS, created with that mode), never in `config.json`, never in backups; the
+  environment variables GEMINI_API_KEY / GOOGLE_API_KEY / OPENAI_API_KEY win. A key with spaces or non-ASCII characters is
+  rejected with a clear message before any request.
+- Errors are explained in Swedish (rejected key, quota, unknown model, blocked answer); limit and key errors stop a batch.
+- Gmail calls always go to Claude Code (its Gmail connector, read-only), whatever provider is chosen.
+- Verified: unit tests of the request/response shapes, schema adaptation, model-list filtering and error mapping, plus end-to-end
+  calls against a local mock server (header, address, strict-schema fallback). **Not verified against the real services**, since that
+  needs a key: run `GEMINI_API_KEY=... cargo run -p jobbsok-core --example llm_check -- gemini` (or `openai`) to try one.

@@ -175,7 +175,7 @@ pub fn validate_cv(cv_text: &str, result: &mut Map<String, Value>, lang: &str) -
 
 pub fn tailor_cv(model: &str, name: &str, cv: &str, job: &JobRow, description: &str, configured: &str, lang: Option<&str>, instruction: &str) -> Result<Value, AiError> {
     let lang = lang.unwrap_or_else(|| detect_language(if description.is_empty() { &job.title } else { description }));
-    let data = claude::run(&build_prompt(name, cv, job, description, lang, instruction), model, Some(&schema()), 420, configured, false)?;
+    let data = crate::llm::run(&build_prompt(name, cv, job, description, lang, instruction), model, Some(&schema()), 420, configured, false)?;
     let mut r = claude::structured(&data)?;
     let required = ["headline", "profile", "skills", "experience", "international", "languages", "projects", "references", "changes", "gaps"];
     let missing: Vec<&str> = required.into_iter().filter(|k| !r.contains_key(*k)).collect();

@@ -39,7 +39,7 @@ pub fn build_followup_prompt(name: &str, job: &JobRow, kind: FollowUp, lang: &st
 
 pub fn draft_followup(model: &str, name: &str, job: &JobRow, kind: FollowUp, days: Option<i64>, notes: &str, configured: &str) -> Result<String, AiError> {
     let lang = detect_language(if job.description.is_empty() { &job.title } else { &job.description });
-    let data = claude::run(&build_followup_prompt(name, job, kind, lang, days, notes), model, None, 150, configured, false)?;
+    let data = crate::llm::run(&build_followup_prompt(name, job, kind, lang, days, notes), model, None, 150, configured, false)?;
     let text = data["result"].as_str().unwrap_or("").trim().to_string();
     if text.is_empty() { Err(AiError("Claude returnerade ingen text.".into())) } else { Ok(text) }
 }
@@ -85,7 +85,7 @@ pub fn build_apply_prompt(name: &str, cv: &str, job: &JobRow, description: &str,
 /// Writes the application mail. The reference and the signature are ensured by code, not by the model.
 pub fn draft_apply_mail(model: &str, name: &str, cv: &str, job: &JobRow, description: &str, apply: &Value, sender: &[String], configured: &str) -> Result<Value, AiError> {
     let lang = detect_language(if description.is_empty() { &job.title } else { description });
-    let data = claude::run(&build_apply_prompt(name, cv, job, description, apply, lang), model, Some(&apply_schema()), 240, configured, false)?;
+    let data = crate::llm::run(&build_apply_prompt(name, cv, job, description, apply, lang), model, Some(&apply_schema()), 240, configured, false)?;
     let out = claude::structured(&data)?;
     let (mut subject, mut body) = (out.get("subject").and_then(Value::as_str).unwrap_or("").trim().to_string(), out.get("body").and_then(Value::as_str).unwrap_or("").trim().to_string());
     if subject.is_empty() || body.is_empty() { return Err(AiError("Svaret saknade ämne eller text.".into())); }

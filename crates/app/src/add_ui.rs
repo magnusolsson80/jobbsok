@@ -47,7 +47,7 @@ pub fn open(main: Weak<MainWindow>, store: Arc<Store>) {
             let (mut t, mut e, mut c, mut d) = (title, employer, city, deadline);
             let result: Result<String, String> = (|| {
                 if t.is_empty() || e.is_empty() {
-                    let info = manual::extract_ad(&cfg.ai_model, &text, &cfg.claude_path).map_err(|e| format!("{} Fyll i titel och arbetsgivare själv om du vill hoppa över Claude.", e.0))?;
+                    let info = manual::extract_ad(&cfg.model_spec(), &text, &cfg.claude_path).map_err(|e| format!("{} Fyll i titel och arbetsgivare själv om du vill hoppa över Claude.", e.0))?;
                     if t.is_empty() { t = info.title; }
                     if e.is_empty() { e = info.employer; }
                     if c.is_empty() { c = info.city; }

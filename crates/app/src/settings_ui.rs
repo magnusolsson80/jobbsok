@@ -1,11 +1,12 @@
 //! The settings window: fills it from the config files and writes everything back on Save.
-use jobbsok_core::{backup, claude, config, paths, profile, rules::Rules, schedule, settings, Store};
+use jobbsok_core::{backup, config, llm, secrets, paths, profile, rules::Rules, schedule, settings, Store};
 use slint::{ComponentHandle, Weak};
 use std::sync::Arc;
 
 use crate::{MainWindow, SettingsWindow};
 
 const MODELS: [&str; 3] = ["sonnet", "haiku", "opus"];
+const PROVIDERS: [&str; 3] = ["claude", "gemini", "openai"];
 
 fn file_status(path: &std::path::Path) -> String {
     if profile::read_text(path).is_empty() { "inte importerat".into() } else { "importerat".into() }
@@ -39,6 +40,12 @@ fn fill(w: &SettingsWindow) {
     w.set_exclude_terms(settings::to_display(&rules.exclude_terms).into());
     w.set_model_index(MODELS.iter().position(|m| *m == cfg.ai_model).unwrap_or(0) as i32);
     w.set_claude_path(cfg.claude_path.as_str().into());
+    w.set_provider_index(PROVIDERS.iter().position(|p| *p == cfg.ai_provider).unwrap_or(0) as i32);
+    let keys = secrets::load_file();
+    w.set_gemini_key(keys.google_api_key.as_str().into());
+    w.set_openai_key(keys.openai_api_key.as_str().into());
+    w.set_gemini_model(cfg.gemini_model.as_str().into());
+    w.set_openai_model(cfg.openai_model.as_str().into());
     w.set_top_n(cfg.ai_top_n as i32);
     w.set_auto_ai(cfg.auto_ai_count as i32);
     w.set_cv_status(file_status(&profile::cv_path()).into());
@@ -88,6 +95,11 @@ fn save(w: &SettingsWindow, store: &Store) -> Result<(), String> {
     cfg.schedule_hour = hour;
     cfg.ai_model = MODELS[(w.get_model_index().max(0) as usize).min(2)].into();
     cfg.claude_path = w.get_claude_path().trim().into();
+    cfg.ai_provider = PROVIDERS[(w.get_provider_index().max(0) as usize).min(2)].into();
+    cfg.gemini_model = w.get_gemini_model().trim().into();
+    cfg.openai_model = w.get_openai_model().trim().into();
+    let new_keys = secrets::Secrets { google_api_key: w.get_gemini_key().trim().into(), openai_api_key: w.get_openai_key().trim().into() };
+    secrets::save(&new_keys).map_err(|e| format!("Kunde inte spara API-nycklarna: {e}"))?;      // always rewritten, so the file is owner-only
     cfg.ai_top_n = w.get_top_n() as i64;
     cfg.auto_ai_count = w.get_auto_ai() as i64;
     cfg.goal_text = w.get_goal().trim().into();
@@ -201,14 +213,35 @@ pub fn open(main: Weak<MainWindow>, store: Arc<Store>) {
             Err(e) => w.set_message(e.into()),
         }
     } });
-    w.on_check_claude({ let w = w.as_weak(); move || {
+    w.on_check_ai({ let w = w.as_weak(); move || {
         let Some(win) = w.upgrade() else { return };
         win.set_claude_status("Kollar …".into());
+        let idx = win.get_provider_index().max(0) as usize;
+        let (spec, key) = match idx { 1 => (format!("gemini:{}", win.get_gemini_model().trim()), Some(win.get_gemini_key().to_string())), 2 => (format!("openai:{}", win.get_openai_model().trim()), Some(win.get_openai_key().to_string())), _ => ("claude".to_string(), None) };
         let path = win.get_claude_path().to_string();
         let weak = w.clone();
         std::thread::spawn(move || {
-            let (_, msg) = claude::check_available(&path);
+            let (_, msg) = llm::check_available(&spec, &path, key.as_deref());
             let _ = slint::invoke_from_event_loop(move || { if let Some(w) = weak.upgrade() { w.set_claude_status(msg.into()); } });
+        });
+    } });
+    w.on_fetch_models({ let w = w.as_weak(); move || {
+        let Some(win) = w.upgrade() else { return };
+        let (provider, key) = match win.get_provider_index() { 1 => (llm::Provider::Gemini, win.get_gemini_key().to_string()), 2 => (llm::Provider::OpenAi, win.get_openai_key().to_string()), _ => return };
+        win.set_claude_status("Hämtar modeller …".into());
+        let weak = w.clone();
+        std::thread::spawn(move || {
+            let result = llm::list_models(provider, &key);
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(w) = weak.upgrade() else { return };
+                match result {
+                    Ok(list) => {
+                        w.set_claude_status(format!("{} modeller hittades. Välj en i listan.", list.len()).into());
+                        w.set_models(slint::ModelRc::from(std::rc::Rc::new(slint::VecModel::from(list.into_iter().map(slint::SharedString::from).collect::<Vec<_>>()))));
+                    }
+                    Err(e) => w.set_claude_status(e.0.into()),
+                }
+            });
         });
     } });
     w.on_reset_terms({ let w = w.as_weak(); move || {

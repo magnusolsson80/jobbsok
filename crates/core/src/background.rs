@@ -4,7 +4,7 @@ use serde_json::Value;
 use std::sync::atomic::AtomicBool;
 
 use crate::config::Config;
-use crate::{assess_pick, claude, jobtech, paths, reminders, rules::Rules, runner, Store};
+use crate::{assess_pick, jobtech, paths, reminders, rules::Rules, runner, Store};
 
 pub struct Report {
     /// Text for the "search done" notification.
@@ -37,7 +37,7 @@ fn watched_new_text(store: &Store) -> String {
 fn auto_assess(store: &Store, cfg: &Config) -> String {
     let n = cfg.auto_ai_count.max(0) as usize;
     if n == 0 { return String::new(); }
-    let (ok, why) = claude::check_available(&cfg.claude_path);
+    let (ok, why) = crate::llm::check_available(&cfg.model_spec(), &cfg.claude_path, None);
     if !ok { return format!("\nAutomatisk bedömning hoppades över: {why}"); }
     let ids = assess_pick::pick_for_auto_ai(store, n);
     if ids.is_empty() { return String::new(); }

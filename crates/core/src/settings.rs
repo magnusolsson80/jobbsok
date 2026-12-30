@@ -66,7 +66,7 @@ pub fn validate_profile_csv(text: &str) -> Option<String> {
     for r in rdr.records() {
         match r { Ok(r) => if r.iter().any(|c| !c.is_empty()) { rows.push(r) }, Err(e) => return Some(e.to_string()) }
     }
-    if rows.len() < 2 { return Some("Profilen måste ha en rubrikrad och minst en rad.".into()); }
+    // A profile with only the header row (or nothing at all) is fine: it simply says nothing about you yet.
     for (n, row) in rows.iter().enumerate().skip(1) {
         if !matches!(row.get(2).map(str::trim), Some("Ja" | "Nej" | "Okänt")) {
             return Some(format!("Rad {}: kolumn 3 (Status) måste vara Ja, Nej eller Okänt.", n + 1));
@@ -121,7 +121,8 @@ mod tests {
     fn profile_needs_a_valid_status_column() {
         assert!(validate_profile_csv("Område,Faktum,Status,Detalj\nSpråk,Svenska,Ja,Modersmål\n").is_none());
         assert!(validate_profile_csv("Område,Faktum,Status,Detalj\nSpråk,Svenska,Kanske,\n").unwrap().starts_with("Rad 2"));
-        assert!(validate_profile_csv("Område,Faktum,Status,Detalj\n").is_some());
+        assert!(validate_profile_csv("Område,Faktum,Status,Detalj\n").is_none(), "a new, empty profile can be saved");
+        assert!(validate_profile_csv("").is_none());
     }
 
     #[test]

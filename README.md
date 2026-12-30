@@ -13,7 +13,7 @@ programmet skickar aldrig något på dina vägnar.
 ## Vad är Jobbsök?
 
 Jobbsök är ett program för Windows, macOS och Linux. Det är en enda fil som du kopierar och kör, utan installation och utan att något
-annat behöver finnas på datorn (förutom Claude Code, om du vill använda AI-funktionerna, se nedan). Det söker i
+annat behöver finnas på datorn (förutom en AI-leverantör om du vill ha AI-funktionerna, se nedan). Det söker i
 [Platsbanken](https://arbetsformedlingen.se/platsbanken) (Arbetsförmedlingens öppna annonsdata) och på bevakade företags egna
 karriärsidor, jämför varje annons med ditt CV och din profil, och låter dig sedan arbeta med annonserna som i en enkel
 ansökningstavla: intresserad, sökt, intervju, erbjudande, avslag.
@@ -60,14 +60,21 @@ och de djupare reglerna för CV-matchningen ligger i filen `rules.json` i instä
 
 ## Så fungerar AI-delen, och din integritet
 
-- AI-funktionerna använder **Claude Code** (kommandot `claude`) med din egen inloggning. Det behövs ingen API-nyckel, och det kostar
-  inget extra utöver ditt abonnemang (användningen räknas mot dess gräns). Utan Claude Code fungerar allt annat: sökning,
-  filter, anteckningar, sökjournal, export och säkerhetskopior.
-- När du ber om en bedömning eller ett utkast skickas **annonstexten, din profil och ditt CV** till Anthropic via Claude. Inget annat
-  lämnar datorn, och inget skickas om du inte ber om det.
+- Du väljer själv vem som gör AI-delen, under *Inställningar, AI*:
+  - **Claude** via **Claude Code** (kommandot `claude`) och din egen inloggning. Ingen API-nyckel och inget extra pris utöver ditt
+    abonnemang (användningen räknas mot dess gräns).
+  - **Google Gemini** eller **OpenAI** med din egen **API-nyckel**. Du betalar leverantören enligt dess priser för din nyckel. Använd
+    *Hämta modeller* för att se vilka modeller din nyckel får använda, och *Testa anslutningen* för att prova den.
+  - Utan någon AI-leverantör fungerar allt annat: sökning, filter, anteckningar, sökjournal, export och säkerhetskopior.
+- När du ber om en bedömning eller ett utkast skickas **annonstexten, din profil och ditt CV** till den leverantör du valt (Anthropic,
+  Google eller OpenAI). Inget annat lämnar datorn, och inget skickas om du inte ber om det.
+- **API-nycklar** sparas bara lokalt, i filen `secrets.json` i inställningsmappen (på Linux och macOS kan bara du läsa den). De ligger
+  aldrig i `config.json` och tas inte med i säkerhetskopior. Du kan i stället sätta miljövariablerna `GEMINI_API_KEY` eller
+  `OPENAI_API_KEY`, som går före filen. Dela aldrig en nyckel med någon.
 - **Programmet skickar aldrig något åt dig**: inga mejl, inga ansökningar, inga rapporter. Utkast kopierar du eller öppnar i ditt eget
   mejlprogram.
-- Gmail-delen är **skrivskyddad**. Claude får bara söka och läsa trådar. Alla verktyg som skickar, svarar, raderar eller märker är
+- Gmail-delen är **skrivskyddad** och använder **alltid Claude Code**, oavsett vilken leverantör du valt för övrigt, eftersom det är
+  Claudes Gmail-koppling som används. Claude får bara söka och läsa trådar. Alla verktyg som skickar, svarar, raderar eller märker är
   avstängda. Det kräver att Gmail är anslutet till ditt Claude-konto (claude.ai, Inställningar, Kopplingar).
 - Mejlinnehåll behandlas som data och aldrig som instruktioner.
 - Dina uppgifter ligger lokalt: databasen (`jobs.db`), inställningar, regler, profil och CV i programmets mappar
@@ -94,7 +101,8 @@ på filens plats.
 
 ## Kom igång
 
-1. **Installera Claude Code** och logga in genom att köra `claude` en gång i en terminal (hoppa över om du inte vill ha AI).
+1. **Välj AI** (hoppa över om du inte vill ha AI): installera Claude Code och logga in genom att köra `claude` en gång i en terminal, eller
+   klistra in en API-nyckel för Gemini eller OpenAI under *Inställningar, AI*.
 2. Starta Jobbsök och öppna **Inställningar**. Under *Material*: importera ditt **CV** (.docx, .txt eller .md), fyll i din
    **kandidatprofil**, skriv ett par rader under *Mitt mål* om vad du söker, och lägg in dina uppgifter för brev och dina svar på
    arbetsgivarens vanliga frågor.
@@ -109,6 +117,9 @@ på filens plats.
   riktiga datorer av utvecklaren, så rapportera gärna fel under [Issues](https://github.com/magnusolsson80/jobbsok/issues).
 - Filerna är inte kodsignerade (se tabellen ovan för vad det innebär vid första starten).
 - AI-funktionerna är bara så bra som underlaget: kontrollera alltid bedömningar, brev och CV innan du använder dem.
+- **Gemini och OpenAI** är provade mot en lokal testserver och mot tjänsternas dokumenterade format, men inte mot de riktiga tjänsterna med
+  en nyckel. Fungerar något inte, till exempel en modell som avvisar svarsformatet, får du ett felmeddelande med orsaken: rapportera det
+  gärna under Issues. Claude är den leverantör som är mest använd och provad.
 - Programmet är byggt för svenska förhållanden (Platsbanken, Arbetsförmedlingen, a-kassan), och gränssnittet är på svenska.
 
 ## Bygga själv

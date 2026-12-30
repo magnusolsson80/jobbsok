@@ -2,7 +2,7 @@
 use regex::Regex;
 use serde_json::{json, Map, Value};
 
-use crate::claude::{self, AiError};
+use crate::claude::AiError;
 use crate::store::JobRow;
 
 pub const REQUIRED: [&str; 11] = ["source_quality", "score", "match", "category", "blocker", "recommendation",
@@ -119,7 +119,7 @@ pub fn parse_result(data: &Value, model: &str) -> Result<Value, AiError> {
 
 pub fn assess_job(model: &str, name: &str, goal: &str, profile: &str, job: &JobRow, description: &str, configured: &str) -> Result<Value, AiError> {
     let desc: String = description.chars().take(12000).collect();
-    let data = claude::run(&build_prompt(name, goal, profile, job, &desc), model, Some(&schema()), 240, configured, false)?;
+    let data = crate::llm::run(&build_prompt(name, goal, profile, job, &desc), model, Some(&schema()), 240, configured, false)?;
     parse_result(&data, model)
 }
 

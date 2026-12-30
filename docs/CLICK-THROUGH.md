@@ -46,6 +46,15 @@ Tick each line. "Expect" is what should happen; anything else is a bug worth tel
 - [ ] One ad. Expect: after about 20 seconds a panel with SÖK/UNDERSÖK/AVSTÅ, strength, risk, "Att verifiera".
 - [ ] Bedöm översta. Expect: progress "n/N"; stops with a clear message if Claude is logged out or the limit is reached.
 
+**AI-leverantörer (Gemini och OpenAI, om du har en nyckel)**
+- [ ] Inställningar > AI > Google Gemini (eller OpenAI): klistra in nyckeln, Hämta modeller, välj en, Testa anslutningen.
+      Expect: "... fungerar (modell …)". Fel nyckel ska ge "API-nyckeln avvisades …".
+- [ ] Spara, och gör sedan en Bedöm med AI och ett brev. Expect: samma sorts resultat som med Claude (poäng, rekommendation, text).
+- [ ] Kontrollera att `secrets.json` bara kan läsas av dig (`ls -l ~/.config/jobbsok/secrets.json` ska visa `-rw-------`) och att den
+      inte finns i en säkerhetskopia.
+- [ ] Kolla svar (Gmail) med Gemini valt. Expect: det går ändå, eftersom Gmail alltid använder Claude Code.
+- [ ] Terminalverktyget: `GEMINI_API_KEY=... cargo run -p jobbsok-core --example llm_check -- gemini` skriver ut modeller och ett testsvar.
+
 **Dokument (Brev / Intervju / Anpassat CV / Ansökningsmejl / Uppföljning)**
 - [ ] Skapa a letter. Expect: text in the ad's language, ends with "Vänliga hälsningar," and your name; edit it, switch tab and back:
       the edit is kept.

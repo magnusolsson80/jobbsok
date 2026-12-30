@@ -111,6 +111,8 @@ fn reload(win: &MainWindow, store: &Store) {
                     Some(c) => (tailor::to_text(c, &name), c["warnings"].as_array().map(|w| w.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join("\n")).unwrap_or_default()),
                     None => (String::new(), String::new()),
                 },
+                "apply" => (j.apply_mail.as_ref().map(|m| format!("Ämne: {}\n\n{}", m["subject"].as_str().unwrap_or(""), m["body"].as_str().unwrap_or(""))).unwrap_or_default(), String::new()),
+                "followup" => (store.get_json(&format!("followup:{}", j.id)).and_then(|v| v.as_str().map(String::from)).unwrap_or_default(), String::new()),
                 _ => (j.letter.clone(), String::new()),
             };
             win.set_doc_text(text.into());
@@ -184,8 +186,8 @@ fn start_assess(win: &MainWindow, store: Arc<Store>, ids: Vec<String>, cancel: A
 
 /// Generates a letter, interview preparation or tailored CV on a worker thread.
 fn start_doc(win: &MainWindow, store: Arc<Store>, id: String, kind: &str) {
-    let doc = match kind { "prep" => runner::Doc::Prep, "cv" => runner::Doc::Cv, _ => runner::Doc::Letter };
-    let label = match doc { runner::Doc::Prep => "Intervjuförberedelse", runner::Doc::Cv => "Anpassat CV", runner::Doc::Letter => "Brev" };
+    let doc = match kind { "prep" => runner::Doc::Prep, "cv" => runner::Doc::Cv, "apply" => runner::Doc::Apply, "followup" => runner::Doc::FollowUp, _ => runner::Doc::Letter };
+    let label = match doc { runner::Doc::Prep => "Intervjuförberedelse", runner::Doc::Cv => "Anpassat CV", runner::Doc::Letter => "Brev", runner::Doc::Apply => "Ansökningsmejl", runner::Doc::FollowUp => "Uppföljning" };
     let cfg = config::load();
     win.set_ai_busy(true);
     win.set_search_status(format!("{label}: Claude {} arbetar …", cfg.ai_model).into());
@@ -199,6 +201,30 @@ fn start_doc(win: &MainWindow, store: Arc<Store>, id: String, kind: &str) {
             if let Some(w) = weak.upgrade() { w.set_ai_busy(false); w.set_search_status(msg.into()); w.invoke_refresh(); }
         });
     });
+}
+
+/// Saves the letter or the tailored CV as a Word document, asking where.
+fn save_docx(win: &MainWindow, store: &Store, id: &str, kind: &str) {
+    let Some(job) = store.get_job(id).ok().flatten() else { return };
+    let cfg = config::load();
+    let sender = [cfg.sender_name.clone(), cfg.sender_address.clone(), cfg.sender_phone.clone(), cfg.sender_email.clone()];
+    let who = if job.employer.is_empty() { job.title.clone() } else { job.employer.clone() }.replace('/', "-");
+    let lang = jobbsok_core::letter::detect_language(if job.description.is_empty() { &job.title } else { &job.description });
+    let (title, name) = if kind == "cv" {
+        ("Spara CV som Word-dokument", format!("CV – {} – {who}.docx", cfg.sender_name))
+    } else {
+        ("Spara brevet som Word-dokument", format!("{} – {who}.docx", if lang == "en" { "Cover letter" } else { "Personligt brev" }))
+    };
+    let Some(mut path) = rfd::FileDialog::new().set_title(title).set_file_name(&name).add_filter("Word-dokument (.docx)", &["docx"]).save_file() else { return };
+    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("docx")) { path.set_extension("docx"); }
+    let result = if kind == "cv" {
+        match &job.cv { Some(cv) => jobbsok_core::docx::write_cv_docx(&path, cv, &sender), None => return }
+    } else {
+        let date = cfg.letter_include_date.then(|| jobbsok_core::docx::format_letter_date(chrono::Local::now().date_naive(), lang));
+        let subject = format!("{} {}", if lang == "en" { "Application:" } else { "Ansökan:" }, job.title);
+        jobbsok_core::docx::write_letter_docx(&path, &job.letter, Some(&subject), &sender, date.as_deref())
+    };
+    win.set_search_status(match result { Ok(()) => format!("Sparat: {}", path.display()), Err(e) => format!("Kunde inte spara filen: {e}") }.into());
 }
 
 fn copy_to_clipboard(text: &str) -> bool {
@@ -319,7 +345,26 @@ fn main() -> Result<(), slint::PlatformError> {
         let ok = copy_to_clipboard(&t);
         if let Some(w) = w.upgrade() { w.set_search_status(if ok { "Kopierat" } else { "Kunde inte kopiera" }.into()); }
     } });
-    win.on_save_letter({ let s = store.clone(); move |id, t| { let _ = s.set_letter(&id, &t); } });
+    win.on_save_docx({ let w = win.as_weak(); let s = store.clone(); move |id, kind| { if let Some(w) = w.upgrade() { save_docx(&w, &s, &id, &kind); } } });
+    win.on_mail_doc({ let w = win.as_weak(); let s = store.clone(); move |id, text| {
+        let to = s.get_job(&id).ok().flatten().and_then(|j| j.apply).and_then(|a| a["email"].as_str().map(String::from)).unwrap_or_default();
+        let to = if to.contains('@') && !to.contains(['\n', '\r', ' ', '?', '&']) { to } else { String::new() };
+        let (subject, body) = jobbsok_core::compose::split_subject(&text);
+        open_external(&jobbsok_core::mail::mailto_uri(&to, &subject, &body));
+        if let Some(w) = w.upgrade() { w.set_search_status("Öppnade ditt mejlprogram. Inget har skickats.".into()); }
+    } });
+    win.on_save_doc_edit({ let s = store.clone(); move |id, kind, t| {
+        match kind.as_str() {
+            "letter" => { let _ = s.set_letter(&id, &t); }
+            "followup" => { let _ = s.set_json(&format!("followup:{id}"), &serde_json::json!(t.to_string())); }
+            "apply" => {
+                let (subject, body) = jobbsok_core::compose::split_subject(&t);
+                let lang = s.get_job(&id).ok().flatten().and_then(|j| j.apply_mail).and_then(|m| m["_lang"].as_str().map(String::from)).unwrap_or_else(|| "sv".into());
+                let _ = s.save_apply_mail(&id, &serde_json::json!({"subject": subject, "body": body, "_lang": lang}));
+            }
+            _ => {}
+        }
+    } });
     win.on_open_settings({ let w = win.as_weak(); let s = store.clone(); move || { settings_ui::open(w.clone(), s.clone()); } });
     win.on_check_mail({ let w = win.as_weak(); let s = store.clone(); move |id| { if let Some(w) = w.upgrade() { start_mail(&w, s.clone(), Some(vec![id.to_string()])); } } });
     win.on_check_all_mail({ let w = win.as_weak(); let s = store.clone(); move || { if let Some(w) = w.upgrade() { start_mail(&w, s.clone(), None); } } });

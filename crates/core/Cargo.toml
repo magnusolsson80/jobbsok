@@ -6,11 +6,11 @@ edition.workspace = true
 [dependencies]
 rusqlite = { version = "0.32", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 regex = "1"
 ureq = { version = "2", features = ["json"] }
 urlencoding = "2"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
 directories = "5"
 thiserror = "1"
 csv = "1"

@@ -46,7 +46,7 @@ pub fn assess_jobs(store: &Store, cfg: &Config, ids: &[String], cancel: &AtomicB
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Doc { Letter, Prep, Cv }
+pub enum Doc { Letter, Prep, Cv, Apply, FollowUp }
 
 /// Everything a document needs, read from the user's files and settings.
 fn inputs(cfg: &Config) -> (String, String) {
@@ -79,6 +79,22 @@ pub fn generate_doc(store: &Store, cfg: &Config, id: &str, doc: Doc, instruction
             let prep = crate::prep::prepare_interview(&cfg.ai_model, &name, &cv, &job, &description, &cfg.claude_path, None, job.ai.as_ref())?;
             store.save_prep(id, &prep).map_err(save)?;
             Ok(crate::prep::to_text(&prep, Some(&job)))
+        }
+        Doc::Apply => {
+            let sender = [cfg.sender_name.clone(), cfg.sender_address.clone(), cfg.sender_phone.clone(), cfg.sender_email.clone()];
+            let sender: Vec<String> = sender.into_iter().enumerate().filter(|(i, _)| *i != 1).map(|(_, v)| v).collect();   // no street address in a mail signature
+            let apply = job.apply.clone().unwrap_or_else(|| serde_json::json!({}));
+            let mail = crate::compose::draft_apply_mail(&cfg.ai_model, &name, &cv, &job, &description, &apply, &sender, &cfg.claude_path)?;
+            store.save_apply_mail(id, &mail).map_err(save)?;
+            Ok(format!("Ämne: {}\n\n{}", mail["subject"].as_str().unwrap_or(""), mail["body"].as_str().unwrap_or("")))
+        }
+        Doc::FollowUp => {
+            let thanks = job.user_state == "intervju";
+            let days = chrono::NaiveDateTime::parse_from_str(&job.stage_at, "%Y-%m-%dT%H:%M:%S").ok().map(|t| (chrono::Local::now().naive_local() - t).num_days());
+            let kind = if thanks { crate::compose::FollowUp::Thanks } else { crate::compose::FollowUp::FollowUp };
+            let text = crate::compose::draft_followup(&cfg.ai_model, &name, &job, kind, days, &job.notes, &cfg.claude_path)?;
+            store.set_json(&format!("followup:{id}"), &serde_json::json!(text)).map_err(save)?;
+            Ok(text)
         }
         Doc::Cv => {
             let tailored = crate::tailor::tailor_cv(&cfg.ai_model, &name, &cv, &job, &description, &cfg.claude_path, None, instruction)?;

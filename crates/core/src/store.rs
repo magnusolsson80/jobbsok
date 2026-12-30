@@ -58,6 +58,8 @@ pub struct JobRow {
     pub letter: String,
     pub prep: Option<Value>,
     pub cv: Option<Value>,
+    pub apply: Option<Value>,
+    pub apply_mail: Option<Value>,
     pub stage_at: String,
     pub remind_after: String,
     pub mail: Option<Value>,
@@ -125,6 +127,8 @@ impl Store {
             letter: text(r, "letter"),
             prep: serde_json::from_str(&text(r, "prep")).ok(),
             cv: serde_json::from_str(&text(r, "cv_json")).ok(),
+            apply: serde_json::from_str(&text(r, "apply_json")).ok(),
+            apply_mail: serde_json::from_str(&text(r, "apply_mail")).ok(),
             stage_at: text(r, "stage_at"),
             remind_after: text(r, "remind_after"),
             mail_checked_at: text(r, "mail_checked_at"),
@@ -336,6 +340,10 @@ impl Store {
 
     pub fn latest_finished_run_time(&self) -> Option<String> {
         self.db.lock().unwrap().query_row("SELECT finished FROM runs WHERE finished IS NOT NULL ORDER BY id DESC LIMIT 1", [], |r| r.get(0)).ok()
+    }
+
+    pub fn save_apply_mail(&self, id: &str, mail: &Value) -> rusqlite::Result<()> {
+        self.db.lock().unwrap().execute("UPDATE jobs SET apply_mail=? WHERE id=?", params![mail.to_string(), id]).map(|_| ())
     }
 
     pub fn set_letter(&self, id: &str, letter: &str) -> rusqlite::Result<()> {

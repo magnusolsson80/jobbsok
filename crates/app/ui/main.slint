@@ -109,7 +109,7 @@ export component MainWindow inherits Window {
     in property <bool> ai-busy;
     in property <bool> mail-busy;
     in-out property <string> doc-kind: "letter";
-    in property <string> doc-text;
+    in-out property <string> doc-text;
     in property <string> doc-warnings;
     in property <string> search-status;
     in-out property <string> view: "hitta";
@@ -131,7 +131,9 @@ export component MainWindow inherits Window {
     callback doc-changed();
     callback generate-doc(string, string);
     callback copy-text(string);
-    callback save-letter(string, string);
+    callback save-doc-edit(string, string, string);
+    callback save-docx(string, string);
+    callback mail-doc(string, string);
     callback select(string);
     callback set-stage(string, string);
     callback open-url(string);
@@ -289,6 +291,8 @@ export component MainWindow inherits Window {
                         Chip { label: "Brev"; active: root.doc-kind == "letter"; clicked => { root.doc-kind = "letter"; root.doc-changed(); } }
                         Chip { label: "Intervju"; active: root.doc-kind == "prep"; clicked => { root.doc-kind = "prep"; root.doc-changed(); } }
                         Chip { label: "Anpassat CV"; active: root.doc-kind == "cv"; clicked => { root.doc-kind = "cv"; root.doc-changed(); } }
+                        Chip { label: "Ansökningsmejl"; active: root.doc-kind == "apply"; clicked => { root.doc-kind = "apply"; root.doc-changed(); } }
+                        Chip { label: "Uppföljning"; active: root.doc-kind == "followup"; clicked => { root.doc-kind = "followup"; root.doc-changed(); } }
                     }
                     HorizontalLayout {
                         spacing: 8px; alignment: start;
@@ -298,14 +302,16 @@ export component MainWindow inherits Window {
                             clicked => { root.generate-doc(root.detail.id, root.doc-kind); }
                         }
                         Button { text: "Kopiera"; enabled: root.doc-text != ""; clicked => { root.copy-text(root.doc-text); } }
+                        if root.doc-kind == "letter" || root.doc-kind == "cv" : Button { text: "Spara som Word"; enabled: root.doc-text != ""; clicked => { root.save-docx(root.detail.id, root.doc-kind); } }
+                        if root.doc-kind == "apply" || root.doc-kind == "followup" : Button { text: "Öppna som mejl"; enabled: root.doc-text != ""; clicked => { root.mail-doc(root.detail.id, root.doc-text); } }
                     }
                     if root.doc-warnings != "" : Text { text: root.doc-warnings; wrap: word-wrap; color: #b7791f; font-size: 12px; }
                     if root.doc-text != "" : TextEdit {
                         height: 320px;
                         text: root.doc-text;
-                        read-only: root.doc-kind != "letter";
+                        read-only: root.doc-kind == "prep" || root.doc-kind == "cv";
                         wrap: word-wrap;
-                        edited(t) => { if (root.doc-kind == "letter") { root.save-letter(root.detail.id, t); } }
+                        edited(t) => { root.doc-text = t; root.save-doc-edit(root.detail.id, root.doc-kind, t); }
                     }
                     Text { text: "Anteckningar"; font-weight: 700; }
                     TextEdit {

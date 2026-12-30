@@ -84,12 +84,16 @@ export component MainWindow inherits Window {
     in property <int> hidden-count;
     in property <int> filtered-count;
     in property <string> status-text;
+    in property <bool> searching;
+    in property <string> search-status;
     in-out property <string> view: "hitta";
     in-out property <string> filter: "";
     in-out property <string> search;
     in-out property <string> selected;
 
     callback refresh();
+    callback start-search();
+    callback cancel-search();
     callback select(string);
     callback set-stage(string, string);
     callback open-url(string);
@@ -106,6 +110,10 @@ export component MainWindow inherits Window {
                 Rectangle { height: 8px; }
                 TabButton { label: "Nya jobb"; badge: root.inbox-count; active: root.view == "hitta"; clicked => { root.view = "hitta"; root.filter = ""; root.refresh(); } }
                 TabButton { label: "Min lista"; badge: root.mine-count; active: root.view == "lista"; clicked => { root.view = "lista"; root.filter = ""; root.refresh(); } }
+                Rectangle { height: 16px; }
+                if !root.searching : Button { text: "Uppdatera"; clicked => { root.start-search(); } }
+                if root.searching : Button { text: "Avbryt"; clicked => { root.cancel-search(); } }
+                Text { text: root.search-status; wrap: word-wrap; font-size: 12px; color: Palette.foreground.with-alpha(0.65); }
             }
         }
 

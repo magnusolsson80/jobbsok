@@ -1,5 +1,8 @@
 //! Jobbsök core: storage, settings and the job pipeline. No UI code lives here.
 pub mod config;
+pub mod jobtech;
+pub mod matching;
+pub mod rules;
 pub mod paths;
 pub mod store;
 

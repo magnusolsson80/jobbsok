@@ -41,6 +41,7 @@ pub struct Job {
     pub employment: String, pub published: String, pub url: String, pub term: String, pub geo: String,
     pub status: String, pub reason: String, pub score: i64, pub description: String,
     pub deadline: String, pub filtered: String, pub watched: String,
+    pub source: String, pub apply_json: String, pub description_fmt: String,
 }
 
 /// An ad as shown in the lists and the detail view.
@@ -136,17 +137,20 @@ impl Store {
         let tx = db.transaction()?;
         for j in jobs {
             tx.execute(
-                "INSERT INTO jobs(id,title,employer,city,region,employment,published,url,term,geo,status,reason,score,description,first_run,last_run,deadline,filtered_reason,watched)
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?15,?16,?17,?18)
+                "INSERT INTO jobs(id,title,employer,city,region,employment,published,url,term,geo,status,reason,score,description,first_run,last_run,deadline,filtered_reason,watched,source,apply_json,description_fmt)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?15,?16,?17,?18,?19,?20,?21)
                  ON CONFLICT(id) DO UPDATE SET title=excluded.title, employer=excluded.employer, city=excluded.city,
                    region=excluded.region, employment=excluded.employment, published=excluded.published, url=excluded.url,
                    term=excluded.term, geo=excluded.geo, status=excluded.status, reason=excluded.reason,
                    score=excluded.score, description=excluded.description, last_run=excluded.last_run,
                    deadline=excluded.deadline,
                    filtered_reason=CASE WHEN jobs.rescued=1 THEN '' ELSE excluded.filtered_reason END,
-                   watched=excluded.watched",
+                   watched=excluded.watched, source=excluded.source,
+                   apply_json=CASE WHEN excluded.apply_json != '' THEN excluded.apply_json ELSE jobs.apply_json END,
+                   description_fmt=CASE WHEN excluded.description_fmt != '' THEN excluded.description_fmt ELSE jobs.description_fmt END",
                 params![j.id, j.title, j.employer, j.city, j.region, j.employment, j.published, j.url, j.term, j.geo,
-                        j.status, j.reason, j.score, j.description, run_id, j.deadline, j.filtered, j.watched],
+                        j.status, j.reason, j.score, j.description, run_id, j.deadline, j.filtered, j.watched,
+                        if j.source.is_empty() { "platsbanken" } else { j.source.as_str() }, j.apply_json, j.description_fmt],
             )?;
         }
         tx.execute("UPDATE runs SET finished=?, failures=?, found=? WHERE id=?", params![now(), failures, jobs.len() as i64, run_id])?;
@@ -258,6 +262,17 @@ impl Store {
         self.db.lock().unwrap().execute(
             "UPDATE jobs SET filtered_reason='', rescued=1, status=CASE WHEN status='TA BORT' THEN 'MANUELL KONTROLL' ELSE status END WHERE id=?",
             [id]).map(|_| ())
+    }
+
+    pub fn get_json(&self, key: &str) -> Option<Value> {
+        let db = self.db.lock().unwrap();
+        let v: String = db.query_row("SELECT value FROM kv WHERE key=?", [key], |r| r.get(0)).ok()?;
+        serde_json::from_str(&v).ok()
+    }
+
+    pub fn set_json(&self, key: &str, value: &Value) -> rusqlite::Result<()> {
+        self.db.lock().unwrap().execute(
+            "INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![key, value.to_string()]).map(|_| ())
     }
 
     pub fn save_ai(&self, id: &str, result: &Value) -> rusqlite::Result<()> {

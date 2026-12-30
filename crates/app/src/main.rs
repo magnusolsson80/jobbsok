@@ -1,6 +1,7 @@
-use jobbsok_core::{paths, JobRow, Store};
+use jobbsok_core::{config, jobtech, paths, rules::Rules, JobRow, Store};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 slint::include_modules!();
@@ -67,6 +68,43 @@ fn reload(win: &MainWindow, store: &Store) {
     }
 }
 
+/// Runs the Jobtech search on a worker thread and reports back to the window.
+fn start_search(win: &MainWindow, store: Arc<Store>, cancel: Arc<AtomicBool>) {
+    cancel.store(false, Ordering::Relaxed);
+    win.set_searching(true);
+    win.set_search_status("Söker …".into());
+    let weak = win.as_weak();
+    std::thread::spawn(move || {
+        let cfg = config::load();
+        let rules = Rules::load(cfg.search_breadth == "bred");
+        let mut cache = store.get_json("taxonomy").and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        let run = store.start_run();
+        let progress_weak = weak.clone();
+        let progress = move |done: usize, total: usize, term: &str, hits: usize| {
+            let msg = format!("{done}/{total} · {term} · {hits} träffar");
+            let w = progress_weak.clone();
+            let _ = slint::invoke_from_event_loop(move || { if let Some(w) = w.upgrade() { w.set_search_status(msg.into()); } });
+        };
+        let result = jobtech::run_search(&cfg, &rules, &mut cache, Some(&progress), &cancel);
+        let _ = store.set_json("taxonomy", &serde_json::Value::Object(cache));
+        let message = match (&run, result) {
+            (Ok(run), Ok((jobs, failures))) => match store.finish_run(*run, &jobs, failures as i64) {
+                Ok(()) => format!("Klar: {} annonser{}", jobs.len(), if failures > 0 { format!(" ({failures} anrop misslyckades)") } else { String::new() }),
+                Err(e) => format!("Kunde inte spara: {e}"),
+            },
+            (_, Err(e)) => e.to_string(),
+            (Err(e), _) => format!("Databasfel: {e}"),
+        };
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(w) = weak.upgrade() {
+                w.set_searching(false);
+                w.set_search_status(message.into());
+                w.invoke_refresh();
+            }
+        });
+    });
+}
+
 fn open_url(url: &str) {
     if !(url.starts_with("https://") || url.starts_with("http://")) { return; }
     #[cfg(target_os = "linux")] let cmd = "xdg-open";
@@ -92,6 +130,11 @@ fn main() -> Result<(), slint::PlatformError> {
             reload(&w, &s);
         }
     } });
+    let cancel = Arc::new(AtomicBool::new(false));
+    win.on_start_search({ let w = win.as_weak(); let s = store.clone(); let c = cancel.clone(); move || {
+        if let Some(w) = w.upgrade() { start_search(&w, s.clone(), c.clone()); }
+    } });
+    win.on_cancel_search({ let c = cancel.clone(); move || c.store(true, Ordering::Relaxed) });
     win.on_open_url(|u| open_url(&u));
     win.on_save_notes({ let s = store.clone(); move |id, t| { let _ = s.set_notes(&id, &t); } });
 

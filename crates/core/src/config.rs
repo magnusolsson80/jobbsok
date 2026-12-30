@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::paths;
 
+fn strs(v: &[&str]) -> Vec<String> { v.iter().map(|s| s.to_string()).collect() }
 fn t() -> bool { true }
 fn region() -> String { "Skåne län".into() }
 fn sonnet() -> String { "sonnet".into() }
@@ -17,6 +18,15 @@ fn breadth() -> String { "smal".into() }
 #[serde(default)]
 pub struct Config {
     pub region_label: String,
+    pub nearby_municipalities: Vec<String>,
+    pub commute_municipalities: Vec<String>,
+    pub close_municipalities: Vec<String>,
+    pub include_remote: bool,
+    pub request_limit: usize,
+    pub max_rows_per_term: usize,
+    pub max_offset: usize,
+    pub rate_sleep_ms: u64,
+    pub full_scan: bool,
     pub ai_model: String,
     pub claude_path: String,
     pub ai_top_n: i64,
@@ -41,6 +51,15 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             region_label: region(),
+            nearby_municipalities: strs(&["Laholm"]),
+            commute_municipalities: strs(&["Helsingborg", "Höganäs", "Landskrona", "Bjuv", "Åstorp", "Klippan", "Svalöv", "Ängelholm", "Båstad", "Perstorp", "Kävlinge", "Eslöv", "Lund", "Lomma", "Burlöv", "Staffanstorp", "Malmö", "Laholm"]),
+            close_municipalities: strs(&["Helsingborg", "Ängelholm", "Höganäs", "Landskrona", "Bjuv", "Åstorp", "Klippan"]),
+            include_remote: true,
+            request_limit: 100,
+            max_rows_per_term: 300,
+            max_offset: 1000,
+            rate_sleep_ms: 200,
+            full_scan: true,
             ai_model: sonnet(),
             claude_path: String::new(),
             ai_top_n: top_n(),

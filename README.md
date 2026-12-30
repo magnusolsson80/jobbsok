@@ -1,110 +1,134 @@
-# Jobbsök (Rust + Slint)
+# Jobbsök
 
-Native rewrite of the Python/GTK app. No web view. One binary for Linux, macOS and Windows.
-It reads the same `jobs.db`, `config.json`, `rules.json`, `profile.csv` and `cv.txt` as the Python app.
+[![Bygge](https://github.com/magnusolsson80/jobbsok/actions/workflows/build.yml/badge.svg)](https://github.com/magnusolsson80/jobbsok/actions/workflows/build.yml)
 
-    cargo test --workspace
-    cargo run -p jobbsok            # JOBSOK_DATA_DIR / JOBSOK_CONFIG_DIR override the folders
+**Din personliga jobbsökarassistent på skrivbordet.** Jobbsök letar efter jobb åt dig varje dag, rangordnar annonserna mot ditt CV,
+hjälper dig skriva brev och ansökningar och håller reda på var du står i varje process. Allt ligger på din egen dator, och
+programmet skickar aldrig något på dina vägnar.
 
-## Status of the port
-Done: store (schema, lists, filters, counts, stages incl. "Inte intresserad"/Dolda, undo, notes, rescue, kv cache),
-typed config, rules (embedded defaults + `rules.json` overrides + broad search), CV matching and scoring,
-the Jobtech search (retries, paging, region/municipality/remote, watched companies, full IT scan, de-duplication),
-the `claude -p` transport (isolated calls; Gmail calls allow only the three read tools and block every write tool, with the
-connector start-up check and retries), the candidate profile, and the AI assessment (prompt, schema, consistency guard,
-batch with full-ad fetch and stop-on-fatal-error), and the Slint window with Uppdatera/Avbryt, Bedöm med AI / Bedöm översta
-and an assessment panel in the detail view; cover letters (Swedish/English by ad language, private-detail and sample-copy
-guards), interview preparation, and tailored CVs with the anti-fabrication validator (unknown skills removed, employers,
-periods, figures and names flagged), generated and saved from a Dokument section (Brev / Intervju / Anpassat CV, Skapa, Kopiera,
-editable letter); Gmail reply detection (read-only: Claude may only search and read threads; applications in Sökt/Intervju are checked in
-chunks of 6; confirmations never count as new; thread ids are validated before they become a link; "Flytta till …",
-"Öppna i Gmail", "Markera som läst") and reply drafts (a Svarsförslag window: your three saved answers are inserted by
-code, the model writes only placeholders for them, amounts not from your own answer are replaced by [fyll i: belopp],
-closing and signature are enforced by code, nothing is sent: Kopiera or Öppna som mejl), the daily background run (`jobbsok --search`, no window: search, optional auto-assessment of the best new ads, optional Gmail
-check, reminders for follow-ups and deadlines, one run at a time via a lock file, desktop notifications on all three systems),
-installed with the system's own scheduler from Settings (systemd user timer on Linux, launchd agent on macOS, Task Scheduler task
-on Windows; weekdays at a chosen hour; missed runs are caught up), search at start when the last search is older than
-`auto_refresh_hours`, today's reminders in the status line, Word export of the letter and the tailored CV (`docx.rs`, no Word library; Spara som Word with a save dialog; the XML is
-byte-identical to the Python writer's), application mails for ads that say "apply by e-mail" (reference, closing and signature
-ensured by code) and follow-up / thank-you mails (Uppföljning: thank-you at Intervju, follow-up otherwise), all editable and saved,
-with Kopiera and Öppna som mejl (nothing is sent), career pages for watched companies (`careers.rs`: Teamtailor, Greenhouse, SmartRecruiters, Personio, Ashby, Varbi, Workday and
-Lever, detected from the link in a watch-list entry "Name | link"; own-domain Teamtailor is probed), formatted ad text (headings,
-bullets, paragraphs, stored as light markup and shown in the detail view), and manually added ads (Lägg till annons: a link whose
-text is fetched, or pasted text; Claude reads out title, employer, place and deadline when you leave them empty; the same ad
-is added once), the A-kassa mode (a settings page; a Sökjournal window per month with the goal and pace, the activity-report deadline and a
-"sent" switch, other activities (spontaneous applications and assigned jobs count as applications; interviews, fairs and courses are
-listed), and exports: text to paste into the activity report, CSV, Word and a zip of evidence per application; the day and channel
-of an application are set in the ad under Ansökt; the report deadline and goal also appear in the morning notification),
-the Översikt window (what needs doing now, numbers, funnel, weekly chart, Min lista and search status), backups (a zip with the database and your settings, CV and letter sample; a weekly automatic copy, the newest 8 kept, in the app's
-folder or one you choose; "Kopiera nu"; restore from a copy, which is staged and applied at the next start, with today's state saved
-as a copy first), and a Settings window (Sök, Sökord, AI, Material: places, coverage, watched companies, automation,
-search-term lists with |whole-word| markers, model and Claude path with a status check, CV and letter import from .docx/.txt,
-your goal text, candidate profile with validation, answers to employer questions, sender details). Saving is lossless:
-unknown keys in `config.json` are kept, and Save without changes leaves config, rules and profile identical.
+![Jobbsök: lista med rangordnade annonser och AI-bedömning av den valda annonsen](docs/screenshots/huvudfonster-ljust.png)
 
-Verified against the Python app: the matcher gives identical status, score, reason and counts on all 184 stored ads,
-and a live search returns the same 165 ads with the same status, score and filtered state (0 failed calls).
+<sub>Skärmdumparna visar påhittade annonser och företag. Programmet följer systemets ljusa eller mörka läge.</sub>
 
-Verified with the real `claude -p`: one ad assessed end to end; letter, interview prep and tailored CV generated and saved
-(CV validator: no warnings). A real read-only Gmail check of the 11 saved applications found the same 6 replies with identical
-reply keys as the Python app; a real reply draft was produced from a real thread. The CV validator gives identical results to the Python one on 60 randomised cases (280 warnings).
-The assessment goal text now lives in Settings (Mitt mål); an empty goal gives a generic text.
+## Vad är Jobbsök?
 
-Verified: the generated systemd units pass `systemd-analyze verify`; a real `jobbsok --search` ran (121 ads) and both
-notifications reached the desktop over D-Bus (search summary, and a follow-up reminder for an application made overdue in a
-scratch copy). The macOS plist and the Windows task XML are generated and unit-tested but have not been run on those systems.
+Jobbsök är ett program för Windows, macOS och Linux. Det är en enda fil som du kopierar och kör, utan installation och utan att något
+annat behöver finnas på datorn (förutom Claude Code, om du vill använda AI-funktionerna, se nedan). Det söker i
+[Platsbanken](https://arbetsformedlingen.se/platsbanken) (Arbetsförmedlingens öppna annonsdata) och på bevakade företags egna
+karriärsidor, jämför varje annons med ditt CV och din profil, och låter dig sedan arbeta med annonserna som i en enkel
+ansökningstavla: intresserad, sökt, intervju, erbjudande, avslag.
 
-Verified against the Python app on real data: `html_to_markup` and `plain_to_markup` give identical text on 300 live ads and 450
-stored ones; all seven feed parsers (Greenhouse, Lever, Ashby, Teamtailor, Personio, Varbi, SmartRecruiters) give identical postings on
-real public feeds (Workday is untested live); the whole career-page pipeline gives the same 15 ads with identical status, score and
-text as Python for a six-company watch list; manual ads are identical on 40 real texts; a real search stores formatted text for
-all 165 ads, identical to the Python database. A real Teamtailor page was fetched and read out by Claude, and added.
+Det är byggt för dig som söker jobb inom ett specifikt område och vill slippa bläddra bland hundratals annonser varje morgon.
+Standardreglerna är skrivna för Linux- och infrastrukturjobb. Sökord, titelfilter, kommuner, profil och mål ändrar du i inställningarna,
+och de djupare reglerna för CV-matchningen ligger i filen `rules.json` i inställningsmappen.
 
-Verified against the Python app on a copy of real data with added activities: journal text, CSV (with `;` and quotes in the data),
-pace text, report status, to-do lines, journal Word XML and all 42 files in the evidence zip are identical for four month/date
-scenarios; the overview figures (applications, answers, median, weeks, to-do items, pipeline) are identical at three dates.
+## Vad kan det göra?
 
-Verified: backups are interchangeable with the Python app's in both directions (same layout; each app validates, stages and restores
-the other's zip: 186 jobs, config and CV identical), and the real app applied a staged restore at start (database and settings
-replaced, a safety copy of the previous state kept).
+**Hitta och rangordna**
+- Söker varje dag i Platsbanken efter dina sökord, i de kommuner du kan pendla till, och gärna distansjobb. Bevakade företags
+  karriärsidor hämtas också (Teamtailor, Greenhouse, SmartRecruiters, Personio, Ashby, Varbi, Workday och Lever).
+- Ger varje annons en poäng utifrån dina regler och ditt CV. Med **AI-bedömning** får du dessutom en rekommendation (*SÖK*,
+  *UNDERSÖK* eller *AVSTÅ*) med starkaste match, största risk och vad som behöver verifieras.
+- *Inte intresserad* döljer en annons men sparar den under *Dolda*. Utsorterade annonser kan du plocka tillbaka.
 
-Verified: the generated .docx files open in LibreOffice (A4, two-page CV) and match the Python output byte for byte; real application
-and follow-up mails were drafted with `claude -p`.
+**Skriva**
+- Personligt brev, anpassat CV, intervjuförberedelse, ansökningsmejl och uppföljningsmejl, skrivna av AI utifrån **ditt CV**, med
+  regler som förbjuder att hitta på erfarenheter. Det anpassade CV:t kontrolleras dessutom mot ditt original: kompetenser som inte
+  finns där tas bort, och arbetsgivare, perioder, siffror och namn som inte stämmer flaggas.
+- Spara brev och CV som Word-dokument. Texten går också att kopiera eller öppna som mejl i ditt eget mejlprogram.
 
-Not yet ported: a visual editor for the candidate profile (it is edited as CSV text in Settings, with validation). Everything else
-the Python app does is ported.
-Constraints carried over: the app never sends anything; Gmail is read-only; no API key, only `claude -p`.
+**Följa upp**
+- *Kolla svar* söker i din Gmail efter svar på dina ansökningar (bara läsning) och föreslår nästa steg. Du kan få ett
+  **svarsförslag** på arbetsgivarens mejl, där dina egna svar på lön, tillträde och säkerhetsprövning sätts in exakt som du skrivit
+  dem i inställningarna.
+- Påminnelser om att följa upp en ansökan och om sista ansökningsdag. En daglig bakgrundssökning visar en avisering när den är klar.
 
-## Packaging: one self-contained file per system
-The deliverable is one file that you copy anywhere and run. A native app cannot be cross-compiled from one machine, so each system
-builds on its own runner: `.github/workflows/build.yml` tests and builds on Linux, macOS and Windows, and publishes a GitHub release
-when a tag like `v2.0.0` is pushed (copy this folder to its own repository, or move the workflow to the repository root).
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/oversikt.png" alt="Översikt: att göra, siffror, tratt och ansökningar per vecka"><br><sub><b>Översikt.</b> Vad som behöver göras nu, hur många du sökt, svarsfrekvens och tid till svar.</sub></td>
+<td width="50%"><img src="docs/screenshots/sokjournal.png" alt="Sökjournal per månad med mål och aktivitetsrapport"><br><sub><b>Sökjournal</b> för dig som får a-kassa: månadens mål, frist för aktivitetsrapporten och export.</sub></td>
+</tr>
+</table>
 
-| System | The file | What is inside / needed |
+**A-kassa**
+- Slå på *A-kassa-läge* så får du en sökjournal per månad, ett mål för antal sökta jobb, påminnelse om aktivitetsrapporten (senast
+  den 14:e) och export som text att klistra in, CSV, Word eller en zip med underlag per ansökan. Programmet skickar aldrig något till
+  Arbetsförmedlingen eller a-kassan. Du rapporterar själv på deras sidor.
+
+**Annat**
+- Lägg till annonser du hittat själv (länk eller inklistrad text). Säkerhetskopior varje vecka, och återställning vid nästa start.
+
+## Så fungerar AI-delen, och din integritet
+
+- AI-funktionerna använder **Claude Code** (kommandot `claude`) med din egen inloggning. Det behövs ingen API-nyckel, och det kostar
+  inget extra utöver ditt abonnemang (användningen räknas mot dess gräns). Utan Claude Code fungerar allt annat: sökning,
+  filter, anteckningar, sökjournal, export och säkerhetskopior.
+- När du ber om en bedömning eller ett utkast skickas **annonstexten, din profil och ditt CV** till Anthropic via Claude. Inget annat
+  lämnar datorn, och inget skickas om du inte ber om det.
+- **Programmet skickar aldrig något åt dig**: inga mejl, inga ansökningar, inga rapporter. Utkast kopierar du eller öppnar i ditt eget
+  mejlprogram.
+- Gmail-delen är **skrivskyddad**. Claude får bara söka och läsa trådar. Alla verktyg som skickar, svarar, raderar eller märker är
+  avstängda. Det kräver att Gmail är anslutet till ditt Claude-konto (claude.ai, Inställningar, Kopplingar).
+- Mejlinnehåll behandlas som data och aldrig som instruktioner.
+- Dina uppgifter ligger lokalt: databasen (`jobs.db`), inställningar, regler, profil och CV i programmets mappar
+  (Linux: `~/.config/jobbsok` och `~/.local/share/jobbsok`, macOS: `~/Library/Application Support/jobbsok`, Windows:
+  `%APPDATA%\jobbsok`).
+
+## Ladda ner
+
+Programmet är en enda fil per system. Färdiga filer byggs automatiskt av GitHub och finns under
+[Releases](https://github.com/magnusolsson80/jobbsok/releases) när en version har publicerats, och i annat fall som artefakter i
+[Actions](https://github.com/magnusolsson80/jobbsok/actions).
+
+| System | Filen | Så kör du den |
 |---|---|---|
-| Windows | `Jobbsok-<version>-windows-x64.exe` (just the exe, no installer) | Everything, including the C runtime, fonts, icon and certificates. Needs nothing installed. |
-| macOS | `jobbsok-<version>-macos-universal` (one binary for Intel and Apple silicon); also `Jobbsok-<version>-macos-universal.dmg` with the same binary in an app bundle | Needs only macOS itself. Not Apple-signed (see below). |
-| Linux | `jobbsok-<version>-linux-x86_64` (one binary); `.tar.gz`, `.deb` and `.rpm` with the same binary plus a menu entry | Needs only the C library (glibc) and a desktop with X11 or Wayland and an OpenGL driver; software rendering is the fallback. |
+| **Windows** | `Jobbsok-<version>-windows-x64.exe` | Dubbelklicka. Windows kan visa en varning ("Mer info", "Kör ändå") eftersom filen inte är signerad. |
+| **macOS** | `Jobbsok-<version>-macos-universal.dmg` (eller den enda filen `jobbsok-<version>-macos-universal`) | Dra programmet till Program. Första gången: högerklicka, Öppna. Fungerar på både Intel och Apple silicon. |
+| **Linux** | `jobbsok-<version>-linux-x86_64`, eller `.deb`, `.rpm` och `.tar.gz` med menyval | `chmod +x jobbsok-*-linux-x86_64 && ./jobbsok-*-linux-x86_64` |
 
-What is built into every binary: the database engine (SQLite), the HTTPS stack and its root certificates, the Open Sans font
-(Apache-2.0, `crates/app/ui/fonts/`), the app icon and all images. Fontconfig is loaded only if present, so the Linux binary does
-not link it. The program does not need Python, a web view, a runtime or any other library installed.
+Allt som behövs finns i filen: databasmotor, typsnitt, ikoner och certifikat. På Linux behövs bara systemets C-bibliotek och ett
+skrivbord med X11 eller Wayland. Flytta filen dit den ska ligga **innan** du slår på den dagliga sökningen, eftersom schemat pekar
+på filens plats.
 
-What a program cannot carry inside itself, and so is still needed on the machine:
-- **Claude Code** (the `claude` command, logged in) for the AI features. The app calls it; there is no API key. Without it,
-  searching, filtering, notes, documents from your own text, backups and the journal still work. On Windows use the native
-  `claude.exe`; a `.cmd` wrapper from npm mangles the quoting of the arguments.
-- The system's own services: a browser and mail program to open links and drafts, the file dialog (Linux: xdg-desktop-portal,
-  present on GNOME and KDE), a notification service, and the scheduler (systemd user timer, launchd, Task Scheduler).
-- **The daily search points at the file's location.** Put the file where it will stay before you switch on "Sök automatiskt varje vardag".
+## Kom igång
 
-Local Linux build: `./packaging/build-release.sh && ./packaging/linux/build-linux.sh` (output in `dist/linux/`). The release script
-remaps local folder names, so the binary does not carry your home folder or project path; a plain `cargo build --release` does.
-The `.rpm` has the same package name as the Python version's, so installing it would upgrade that one.
-Trying the app on your real data: see `docs/CLICK-THROUGH.md`.
+1. **Installera Claude Code** och logga in genom att köra `claude` en gång i en terminal (hoppa över om du inte vill ha AI).
+2. Starta Jobbsök och öppna **Inställningar**. Under *Material*: importera ditt **CV** (.docx, .txt eller .md), fyll i din
+   **kandidatprofil**, skriv ett par rader under *Mitt mål* om vad du söker, och lägg in dina uppgifter för brev och dina svar på
+   arbetsgivarens vanliga frågor.
+3. Under *Sök*: välj de kommuner du kan pendla till och om distansjobb ska med. Under *Sökord*: justera sökord och uteslutna ord.
+4. Tryck **Uppdatera** i sidofältet. Efter ett par sekunder har du en rangordnad lista. Tryck **Bedöm översta** för AI-bedömning.
+5. Markera annonser som *Intresserad* eller *Sökt*, skriv brev under *Dokument*, och använd *Kolla svar* när det har gått några dagar.
+6. Valfritt: slå på **Sök automatiskt varje vardag**, **A-kassa-läge** och **Kolla Gmail efter svar varje morgon** under inställningarna.
 
-Not code signed: macOS asks you to confirm the first start (right-click, Open) and Windows SmartScreen shows a warning ("More info",
-"Run anyway"). Signing needs an Apple developer certificate (set `CODESIGN_IDENTITY`, then notarize) and a Windows code-signing certificate.
-Verified here (Linux): the binary needs only libc/libm/libgcc_s; it starts and renders identically when fontconfig cannot be loaded;
-the packages (file lists, desktop file, AppStream) and the binary extracted from the `.deb` run. The macOS and Windows scripts and the
-workflow are syntax-checked only; they have not been run on those systems.
+## Status och kända begränsningar
+
+- **Linux** är testat av utvecklaren. **Windows och macOS** byggs av GitHub Actions i varje bygge men har ännu inte provkörts på
+  riktiga datorer av utvecklaren, så rapportera gärna fel under [Issues](https://github.com/magnusolsson80/jobbsok/issues).
+- Filerna är inte kodsignerade (se tabellen ovan för vad det innebär vid första starten).
+- AI-funktionerna är bara så bra som underlaget: kontrollera alltid bedömningar, brev och CV innan du använder dem.
+- Programmet är byggt för svenska förhållanden (Platsbanken, Arbetsförmedlingen, a-kassan), och gränssnittet är på svenska.
+
+## Bygga själv
+
+Det behövs Rust 1.89 eller nyare.
+
+```bash
+cargo run -p jobbsok                       # starta programmet
+cargo test --workspace                     # alla tester
+./packaging/build-release.sh               # releasebygge utan lokala sökvägar i filen
+./packaging/linux/build-linux.sh           # Linux-paketen i dist/linux/
+```
+
+Projektet består av två delar: `crates/core` (all logik: sökning, regler, AI-anrop, databas, export) och `crates/app` (fönstren, byggda
+med [Slint](https://slint.dev)). Teknik i övrigt: SQLite, `ureq` med rustls, och `claude -p` för AI. Byggen för alla tre system sker i
+`.github/workflows/build.yml`. Skärmdumparna kan tas om med demodatan i `crates/core/examples/demo_data.rs`.
+
+Mer för utvecklare finns i [docs/UTVECKLING.md](docs/UTVECKLING.md) (på engelska: vad som är portat från den ursprungliga Python-appen
+och hur varje del har kontrollerats) och en checklista för att prova programmet på riktiga data i
+[docs/CLICK-THROUGH.md](docs/CLICK-THROUGH.md).
+
+## Licens
+
+Ingen öppen licens är vald ännu, så tills vidare gäller alla rättigheter förbehållna. Typsnittet Open Sans som är inbyggt i programmet
+är licensierat under Apache License 2.0 (se `crates/app/ui/fonts/`).

@@ -38,6 +38,7 @@ fn fill(w: &OverviewWindow, store: &Store) {
 
 pub fn open(main: Weak<MainWindow>, store: Arc<Store>) {
     let Ok(w) = OverviewWindow::new() else { return };
+    if let Ok(t) = std::env::var("JOBSOK_THEME") { w.invoke_apply_theme(t.into()); }
     fill(&w, &store);
     w.on_close_window({ let w = w.as_weak(); move || { if let Some(w) = w.upgrade() { let _ = w.hide(); } } });
     w.on_open_job({ let main = main.clone(); move |id| {

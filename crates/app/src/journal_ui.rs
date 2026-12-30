@@ -63,6 +63,7 @@ fn save_dialog(title: &str, name: &str, filter: &str, ext: &str) -> Option<std::
 
 pub fn open(main: Weak<MainWindow>, store: Arc<Store>) {
     let Ok(w) = JournalWindow::new() else { return };
+    if let Ok(t) = std::env::var("JOBSOK_THEME") { w.invoke_apply_theme(t.into()); }
     let month = Rc::new(RefCell::new(akassa::month_key(Local::now().date_naive())));
     fill(&w, &store, &month.borrow());
     let say = |w: &JournalWindow, m: &str| w.set_message(m.into());

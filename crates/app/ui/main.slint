@@ -105,6 +105,11 @@ component TabButton inherits Rectangle {
 
 export component MainWindow inherits Window {
     default-font-family: "Open Sans";
+    // Developer aid for screenshots: JOBSOK_THEME=light|dark forces the colour scheme instead of following the system.
+    public function apply-theme(theme: string) {
+        if theme == "light" { Palette.color-scheme = ColorScheme.light; }
+        if theme == "dark" { Palette.color-scheme = ColorScheme.dark; }
+    }
     title: "Jobbsök";
     icon: @image-url("../../../packaging/icons/jobbsok-256.png");
     preferred-width: 1180px;
@@ -216,7 +221,7 @@ export component MainWindow inherits Window {
                                 VerticalLayout {
                                     alignment: center; spacing: 2px;
                                     Text { text: job.title; font-weight: 700; overflow: elide; color: Palette.foreground; }
-                                    Text { text: job.employer + " · " + job.place; color: Palette.foreground.with-alpha(0.65); font-size: 12px; overflow: elide; }
+                                    Text { text: job.employer + (job.place != "" ? " · " + job.place : ""); color: Palette.foreground.with-alpha(0.65); font-size: 12px; overflow: elide; }
                                     if job.stage != "" : Text { text: job.stage; color: Palette.accent-background; font-size: 11px; }
                                 }
                                 VerticalLayout { alignment: center; ScoreBadge { score: job.score; } }
@@ -240,7 +245,7 @@ export component MainWindow inherits Window {
                 VerticalLayout {
                     padding: 20px; spacing: 12px; alignment: start;
                     Text { text: root.detail.title; font-size: 22px; font-weight: 800; wrap: word-wrap; color: Palette.foreground; }
-                    Text { text: root.detail.employer + " · " + root.detail.place; color: Palette.foreground.with-alpha(0.65); }
+                    Text { text: root.detail.employer + (root.detail.place != "" ? " · " + root.detail.place : ""); color: Palette.foreground.with-alpha(0.65); }
                     Text { text: root.detail.published != "" ? "Publicerad " + root.detail.published + (root.detail.deadline != "" ? " · Sista ansökningsdag " + root.detail.deadline : "") : ""; color: Palette.foreground.with-alpha(0.65); font-size: 12px; }
                     HorizontalLayout {
                         spacing: 8px; alignment: start;
@@ -394,6 +399,11 @@ component Toggle inherits HorizontalLayout {
 
 export component SettingsWindow inherits Window {
     default-font-family: "Open Sans";
+    // Developer aid for screenshots: JOBSOK_THEME=light|dark forces the colour scheme instead of following the system.
+    public function apply-theme(theme: string) {
+        if theme == "light" { Palette.color-scheme = ColorScheme.light; }
+        if theme == "dark" { Palette.color-scheme = ColorScheme.dark; }
+    }
     title: "Inställningar";
     icon: @image-url("../../../packaging/icons/jobbsok-256.png");
     preferred-width: 720px;
@@ -613,6 +623,11 @@ export component SettingsWindow inherits Window {
 
 export component ReplyWindow inherits Window {
     default-font-family: "Open Sans";
+    // Developer aid for screenshots: JOBSOK_THEME=light|dark forces the colour scheme instead of following the system.
+    public function apply-theme(theme: string) {
+        if theme == "light" { Palette.color-scheme = ColorScheme.light; }
+        if theme == "dark" { Palette.color-scheme = ColorScheme.dark; }
+    }
     title: "Svarsförslag";
     icon: @image-url("../../../packaging/icons/jobbsok-256.png");
     preferred-width: 720px;
@@ -671,6 +686,11 @@ export component ReplyWindow inherits Window {
 
 export component AddAdWindow inherits Window {
     default-font-family: "Open Sans";
+    // Developer aid for screenshots: JOBSOK_THEME=light|dark forces the colour scheme instead of following the system.
+    public function apply-theme(theme: string) {
+        if theme == "light" { Palette.color-scheme = ColorScheme.light; }
+        if theme == "dark" { Palette.color-scheme = ColorScheme.dark; }
+    }
     title: "Lägg till annons";
     icon: @image-url("../../../packaging/icons/jobbsok-256.png");
     preferred-width: 700px;
@@ -754,6 +774,11 @@ component Big inherits VerticalLayout {
 
 export component OverviewWindow inherits Window {
     default-font-family: "Open Sans";
+    // Developer aid for screenshots: JOBSOK_THEME=light|dark forces the colour scheme instead of following the system.
+    public function apply-theme(theme: string) {
+        if theme == "light" { Palette.color-scheme = ColorScheme.light; }
+        if theme == "dark" { Palette.color-scheme = ColorScheme.dark; }
+    }
     title: "Översikt";
     icon: @image-url("../../../packaging/icons/jobbsok-256.png");
     preferred-width: 760px;
@@ -851,6 +876,11 @@ export component OverviewWindow inherits Window {
 
 export component JournalWindow inherits Window {
     default-font-family: "Open Sans";
+    // Developer aid for screenshots: JOBSOK_THEME=light|dark forces the colour scheme instead of following the system.
+    public function apply-theme(theme: string) {
+        if theme == "light" { Palette.color-scheme = ColorScheme.light; }
+        if theme == "dark" { Palette.color-scheme = ColorScheme.dark; }
+    }
     title: "Sökjournal";
     icon: @image-url("../../../packaging/icons/jobbsok-256.png");
     preferred-width: 760px;
@@ -942,6 +972,11 @@ export component JournalWindow inherits Window {
 
 export component ActivityWindow inherits Window {
     default-font-family: "Open Sans";
+    // Developer aid for screenshots: JOBSOK_THEME=light|dark forces the colour scheme instead of following the system.
+    public function apply-theme(theme: string) {
+        if theme == "light" { Palette.color-scheme = ColorScheme.light; }
+        if theme == "dark" { Palette.color-scheme = ColorScheme.dark; }
+    }
     title: "Lägg till aktivitet";
     icon: @image-url("../../../packaging/icons/jobbsok-256.png");
     preferred-width: 560px;

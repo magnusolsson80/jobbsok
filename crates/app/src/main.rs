@@ -345,6 +345,7 @@ fn main() -> Result<(), slint::PlatformError> {
     if jobbsok_core::backup::apply_pending_restore(&config::load()) { eprintln!("Återställning från säkerhetskopia genomförd."); }
     let store = Arc::new(Store::open(&paths::db_path()).expect("could not open the database"));
     let win = MainWindow::new()?;
+    if let Ok(t) = std::env::var("JOBSOK_THEME") { win.invoke_apply_theme(t.into()); }
     reload(&win, &store);
     show_reminders(&win, &store);
 

@@ -1,0 +1,23 @@
+# Copy to .github/workflows/build.yml in the repository that holds this project.
+# Builds and tests on all three systems; Tauri/Slint apps cannot be cross-compiled from one machine.
+name: build
+on: [push, pull_request]
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux build libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev libwayland-dev
+      - run: cargo test --workspace
+      - run: cargo build --release -p jobbsok
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jobbsok-${{ runner.os }}
+          path: |
+            target/release/jobbsok
+            target/release/jobbsok.exe

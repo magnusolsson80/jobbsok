@@ -1,0 +1,346 @@
+//! SQLite store. The schema is identical to the Python app's, so an existing `jobs.db` opens unchanged.
+use chrono::Local;
+use rusqlite::{params, params_from_iter, Connection, Row};
+use serde_json::Value;
+use std::path::Path;
+use std::sync::Mutex;
+
+/// Pipeline stages, furthest along first (this is the order of "Min lista").
+pub const STAGES: [&str; 5] = ["erbjudande", "intervju", "sökt", "intresserad", "avslag"];
+/// Extra rank for watched companies. It does not change an AI score.
+pub const WATCH_BONUS: i64 = 8;
+
+const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY AUTOINCREMENT, started TEXT, finished TEXT, failures INTEGER DEFAULT 0, found INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS jobs (
+  id TEXT PRIMARY KEY, title TEXT, employer TEXT, city TEXT, region TEXT, employment TEXT,
+  published TEXT, url TEXT, term TEXT, geo TEXT, status TEXT, reason TEXT, score INTEGER,
+  description TEXT, first_run INTEGER, last_run INTEGER,
+  user_state TEXT DEFAULT '', ai_json TEXT DEFAULT '', ai_at TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, kind TEXT, counts INTEGER DEFAULT 0, who TEXT DEFAULT '', what TEXT DEFAULT '', how TEXT DEFAULT '', note TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS stage_events (id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT, stage TEXT, at TEXT);
+";
+
+const MIGRATIONS: [(&str, &str); 22] = [
+    ("deadline", "TEXT DEFAULT ''"), ("notes", "TEXT DEFAULT ''"), ("letter", "TEXT DEFAULT ''"),
+    ("stage_at", "TEXT DEFAULT ''"), ("ai_score", "INTEGER"), ("filtered_reason", "TEXT DEFAULT ''"),
+    ("rescued", "INTEGER DEFAULT 0"), ("remind_after", "TEXT DEFAULT ''"), ("prep", "TEXT DEFAULT ''"),
+    ("prep_at", "TEXT DEFAULT ''"), ("mail_json", "TEXT DEFAULT ''"), ("mail_checked_at", "TEXT DEFAULT ''"),
+    ("mail_seen", "TEXT DEFAULT ''"), ("cv_json", "TEXT DEFAULT ''"), ("cv_at", "TEXT DEFAULT ''"),
+    ("manual", "INTEGER DEFAULT 0"), ("watched", "TEXT DEFAULT ''"), ("source", "TEXT DEFAULT 'platsbanken'"),
+    ("apply_json", "TEXT DEFAULT ''"), ("apply_mail", "TEXT DEFAULT ''"), ("description_fmt", "TEXT DEFAULT ''"),
+    ("applied_at", "TEXT DEFAULT ''"),
+];
+
+/// A fresh ad from a search, before it is stored.
+#[derive(Debug, Clone, Default)]
+pub struct Job {
+    pub id: String, pub title: String, pub employer: String, pub city: String, pub region: String,
+    pub employment: String, pub published: String, pub url: String, pub term: String, pub geo: String,
+    pub status: String, pub reason: String, pub score: i64, pub description: String,
+    pub deadline: String, pub filtered: String, pub watched: String,
+}
+
+/// An ad as shown in the lists and the detail view.
+#[derive(Debug, Clone, Default)]
+pub struct JobRow {
+    pub id: String, pub title: String, pub employer: String, pub city: String, pub employment: String,
+    pub published: String, pub url: String, pub geo: String, pub status: String, pub reason: String,
+    /// The score that is shown: the AI score when the ad is assessed, else the rule score (+ watch bonus).
+    pub score: i64,
+    pub scored_by_ai: bool,
+    pub description: String, pub deadline: String, pub user_state: String, pub notes: String,
+    pub watched: String, pub filtered_reason: String, pub is_new: bool, pub expired: bool,
+    pub ai: Option<Value>,
+}
+
+pub struct Store { db: Mutex<Connection> }
+
+fn now() -> String { Local::now().format("%Y-%m-%dT%H:%M:%S").to_string() }
+fn text(r: &Row, c: &str) -> String { r.get::<_, Option<String>>(c).ok().flatten().unwrap_or_default() }
+fn int(r: &Row, c: &str) -> i64 { r.get::<_, Option<i64>>(c).ok().flatten().unwrap_or(0) }
+
+impl Store {
+    pub fn open(path: &Path) -> rusqlite::Result<Self> {
+        let db = Connection::open(path)?;
+        Self::init(db)
+    }
+
+    pub fn in_memory() -> rusqlite::Result<Self> { Self::init(Connection::open_in_memory()?) }
+
+    fn init(db: Connection) -> rusqlite::Result<Self> {
+        db.execute_batch(SCHEMA)?;
+        let mut have = std::collections::HashSet::new();
+        {
+            let mut st = db.prepare("PRAGMA table_info(jobs)")?;
+            for name in st.query_map([], |r| r.get::<_, String>(1))? { have.insert(name?); }
+        }
+        for (col, decl) in MIGRATIONS {
+            if !have.contains(col) { db.execute(&format!("ALTER TABLE jobs ADD COLUMN {col} {decl}"), [])?; }
+        }
+        if !have.contains("applied_via") {
+            db.execute("ALTER TABLE jobs ADD COLUMN applied_via TEXT DEFAULT ''", [])?;
+        }
+        // Fill in the score column for rows assessed before it existed.
+        let pending: Vec<(String, String)> = {
+            let mut st = db.prepare("SELECT id, ai_json FROM jobs WHERE ai_json != '' AND ai_score IS NULL")?;
+            let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.filter_map(Result::ok).collect()
+        };
+        for (id, js) in pending {
+            if let Some(s) = ai_score(&js) { db.execute("UPDATE jobs SET ai_score=? WHERE id=?", params![s, id])?; }
+        }
+        Ok(Self { db: Mutex::new(db) })
+    }
+
+    fn row(r: &Row) -> JobRow {
+        let ai_text = text(r, "ai_json");
+        let ai: Option<Value> = serde_json::from_str(&ai_text).ok();
+        let ai_score: Option<i64> = r.get::<_, Option<i64>>("ai_score").ok().flatten();
+        let rule = int(r, "score");
+        let watched = text(r, "watched");
+        let (score, by_ai) = match ai_score {
+            Some(s) => (s, true),
+            None if !watched.is_empty() => ((rule + WATCH_BONUS).min(100), false),
+            None => (rule, false),
+        };
+        JobRow {
+            id: text(r, "id"), title: text(r, "title"), employer: text(r, "employer"), city: text(r, "city"),
+            employment: text(r, "employment"), published: text(r, "published"), url: text(r, "url"),
+            geo: text(r, "geo"), status: text(r, "status"), reason: text(r, "reason"), score, scored_by_ai: by_ai,
+            description: text(r, "description"), deadline: text(r, "deadline"), user_state: text(r, "user_state"),
+            notes: text(r, "notes"), watched, filtered_reason: text(r, "filtered_reason"),
+            is_new: false, expired: false, ai,
+        }
+    }
+
+    fn latest_run(db: &Connection) -> i64 {
+        db.query_row("SELECT id FROM runs WHERE finished IS NOT NULL ORDER BY id DESC LIMIT 1", [], |r| r.get(0)).unwrap_or(0)
+    }
+
+    fn run_count(db: &Connection) -> i64 {
+        db.query_row("SELECT COUNT(*) FROM runs WHERE finished IS NOT NULL", [], |r| r.get(0)).unwrap_or(0)
+    }
+
+    // ---- runs
+    pub fn start_run(&self) -> rusqlite::Result<i64> {
+        let db = self.db.lock().unwrap();
+        db.execute("INSERT INTO runs(started) VALUES (?)", [now()])?;
+        Ok(db.last_insert_rowid())
+    }
+
+    pub fn finish_run(&self, run_id: i64, jobs: &[Job], failures: i64) -> rusqlite::Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        for j in jobs {
+            tx.execute(
+                "INSERT INTO jobs(id,title,employer,city,region,employment,published,url,term,geo,status,reason,score,description,first_run,last_run,deadline,filtered_reason,watched)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?15,?16,?17,?18)
+                 ON CONFLICT(id) DO UPDATE SET title=excluded.title, employer=excluded.employer, city=excluded.city,
+                   region=excluded.region, employment=excluded.employment, published=excluded.published, url=excluded.url,
+                   term=excluded.term, geo=excluded.geo, status=excluded.status, reason=excluded.reason,
+                   score=excluded.score, description=excluded.description, last_run=excluded.last_run,
+                   deadline=excluded.deadline,
+                   filtered_reason=CASE WHEN jobs.rescued=1 THEN '' ELSE excluded.filtered_reason END,
+                   watched=excluded.watched",
+                params![j.id, j.title, j.employer, j.city, j.region, j.employment, j.published, j.url, j.term, j.geo,
+                        j.status, j.reason, j.score, j.description, run_id, j.deadline, j.filtered, j.watched],
+            )?;
+        }
+        tx.execute("UPDATE runs SET finished=?, failures=?, found=? WHERE id=?", params![now(), failures, jobs.len() as i64, run_id])?;
+        tx.commit()
+    }
+
+    // ---- ads
+    /// `view`: "hitta" (inbox: current, not handled) or "lista" (my list: in the pipeline).
+    /// `flt` (inbox only): "" | "bra" | "nya" | "distans" | "dolda" | "utsorterade" | "bevakade".
+    pub fn list_jobs(&self, view: &str, text_filter: &str, flt: &str) -> rusqlite::Result<Vec<JobRow>> {
+        let db = self.db.lock().unwrap();
+        let latest = Self::latest_run(&db);
+        let first_ever = Self::run_count(&db) <= 1;
+        let mut wh: Vec<String> = vec![];
+        let mut args: Vec<rusqlite::types::Value> = vec![];
+        let marks = vec!["?"; STAGES.len()].join(",");
+        if view == "lista" {
+            wh.push(format!("user_state IN ({marks})"));
+            args.extend(STAGES.iter().map(|s| rusqlite::types::Value::Text((*s).to_string())));
+        } else if flt == "dolda" {
+            wh.push("user_state = 'dold'".into());
+        } else if flt == "utsorterade" {
+            wh.extend(["(last_run = ? OR manual = 1)".into(), "user_state = ''".into(), "filtered_reason != ''".into()]);
+            args.push(latest.into());
+        } else {
+            wh.extend(["(last_run = ? OR manual = 1)".into(), "user_state = ''".into(), "filtered_reason = ''".into()]);
+            args.push(latest.into());
+            match flt {
+                "bra" => wh.push("(CASE WHEN ai_score IS NOT NULL THEN ai_score >= 70 ELSE status = 'BEHÅLL' END)".into()),
+                "nya" => { wh.push("first_run = ?".into()); args.push(latest.into()); }
+                "distans" => wh.push("geo = 'Distans'".into()),
+                "bevakade" => wh.push("watched != ''".into()),
+                _ => {}
+            }
+        }
+        if !text_filter.is_empty() {
+            wh.push("(title LIKE ? OR employer LIKE ? OR city LIKE ?)".into());
+            for _ in 0..3 { args.push(format!("%{text_filter}%").into()); }
+        }
+        let rank = format!("COALESCE(ai_score, MIN(100, score + CASE WHEN watched != '' THEN {WATCH_BONUS} ELSE 0 END))");
+        let order = if view == "lista" {
+            let case: String = STAGES.iter().enumerate().map(|(i, s)| format!("WHEN '{s}' THEN {i}")).collect::<Vec<_>>().join(" ");
+            format!("CASE user_state {case} END, {rank} DESC")
+        } else {
+            format!("{rank} DESC, published DESC")
+        };
+        let sql = format!("SELECT * FROM jobs WHERE {} ORDER BY {order}", wh.join(" AND "));
+        let mut st = db.prepare(&sql)?;
+        let mut rows: Vec<JobRow> = st.query_map(params_from_iter(args), |r| {
+            let mut j = Self::row(r);
+            let (first, last, manual) = (int(r, "first_run"), int(r, "last_run"), int(r, "manual"));
+            j.is_new = !first_ever && first == latest && last == latest;
+            j.expired = last != latest && manual == 0;
+            Ok(j)
+        })?.collect::<Result<_, _>>()?;
+        if flt == "nya" && first_ever && view == "hitta" { rows.clear(); }
+        Ok(rows)
+    }
+
+    /// Counts for the tab badges.
+    pub fn counts(&self) -> rusqlite::Result<Counts> {
+        let db = self.db.lock().unwrap();
+        let latest = Self::latest_run(&db);
+        let first_ever = Self::run_count(&db) <= 1;
+        let one = |sql: &str, p: &[&dyn rusqlite::ToSql]| -> i64 { db.query_row(sql, p, |r| r.get(0)).unwrap_or(0) };
+        let marks = vec!["?"; STAGES.len()].join(",");
+        let stage_args: Vec<&dyn rusqlite::ToSql> = STAGES.iter().map(|s| s as &dyn rusqlite::ToSql).collect();
+        Ok(Counts {
+            inbox: one("SELECT COUNT(*) FROM jobs WHERE (last_run=? OR manual=1) AND user_state='' AND filtered_reason=''", &[&latest]),
+            new: if first_ever { 0 } else { one("SELECT COUNT(*) FROM jobs WHERE (last_run=? OR manual=1) AND first_run=? AND user_state='' AND filtered_reason=''", &[&latest, &latest]) },
+            filtered: one("SELECT COUNT(*) FROM jobs WHERE last_run=? AND user_state='' AND filtered_reason!=''", &[&latest]),
+            hidden: one("SELECT COUNT(*) FROM jobs WHERE user_state='dold'", &[]),
+            mine: one(&format!("SELECT COUNT(*) FROM jobs WHERE user_state IN ({marks})"), &stage_args),
+        })
+    }
+
+    pub fn get_job(&self, id: &str) -> rusqlite::Result<Option<JobRow>> {
+        let db = self.db.lock().unwrap();
+        let mut st = db.prepare("SELECT * FROM jobs WHERE id=?")?;
+        let mut rows = st.query_map([id], |r| Ok(Self::row(r)))?;
+        rows.next().transpose()
+    }
+
+    pub fn set_user_state(&self, id: &str, state: &str) -> rusqlite::Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let at = now();
+        tx.execute("UPDATE jobs SET user_state=?, stage_at=?, remind_after='' WHERE id=?", params![state, at, id])?;
+        tx.execute("INSERT INTO stage_events(job_id, stage, at) VALUES (?,?,?)", params![id, state, at])?;
+        tx.commit()
+    }
+
+    /// Undo the last stage change completely, so a mis-clicked "Sökt" does not count as an application.
+    pub fn revert_stage(&self, id: &str, previous: &str) -> rusqlite::Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        tx.execute("DELETE FROM stage_events WHERE id=(SELECT id FROM stage_events WHERE job_id=? ORDER BY id DESC LIMIT 1)", [id])?;
+        let at: String = tx.query_row("SELECT at FROM stage_events WHERE job_id=? ORDER BY id DESC LIMIT 1", [id], |r| r.get(0)).unwrap_or_default();
+        tx.execute("UPDATE jobs SET user_state=?, stage_at=?, remind_after='' WHERE id=?", params![previous, at, id])?;
+        tx.commit()
+    }
+
+    pub fn set_notes(&self, id: &str, notes: &str) -> rusqlite::Result<()> {
+        self.db.lock().unwrap().execute("UPDATE jobs SET notes=? WHERE id=?", params![notes, id]).map(|_| ())
+    }
+
+    /// Keep a filtered-out ad. It is not filtered out again at the next search.
+    pub fn rescue(&self, id: &str) -> rusqlite::Result<()> {
+        self.db.lock().unwrap().execute(
+            "UPDATE jobs SET filtered_reason='', rescued=1, status=CASE WHEN status='TA BORT' THEN 'MANUELL KONTROLL' ELSE status END WHERE id=?",
+            [id]).map(|_| ())
+    }
+
+    pub fn save_ai(&self, id: &str, result: &Value) -> rusqlite::Result<()> {
+        let js = result.to_string();
+        self.db.lock().unwrap().execute("UPDATE jobs SET ai_json=?, ai_at=?, ai_score=? WHERE id=?", params![js, now(), ai_score(&js), id]).map(|_| ())
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Counts { pub inbox: i64, pub new: i64, pub filtered: i64, pub hidden: i64, pub mine: i64 }
+
+fn ai_score(ai_json: &str) -> Option<i64> {
+    let v: Value = serde_json::from_str(ai_json).ok()?;
+    let n = v.get("score")?;
+    let n = n.as_i64().or_else(|| n.as_f64().map(|f| f as i64)).or_else(|| n.as_str()?.trim().parse().ok())?;
+    Some(n.clamp(0, 100))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn job(id: &str, score: i64, status: &str) -> Job {
+        Job { id: id.into(), title: format!("Tjänst {id}"), employer: "Acme".into(), city: "Helsingborg".into(),
+              status: status.into(), score, ..Default::default() }
+    }
+
+    fn store_with(jobs: &[Job]) -> Store {
+        let s = Store::in_memory().unwrap();
+        let run = s.start_run().unwrap();
+        s.finish_run(run, jobs, 0).unwrap();
+        s
+    }
+
+    #[test]
+    fn hidden_ad_leaves_inbox_and_shows_under_dolda() {
+        let s = store_with(&[job("a", 50, "BEHÅLL"), job("b", 60, "BEHÅLL")]);
+        s.set_user_state("a", "dold").unwrap();
+        let inbox: Vec<_> = s.list_jobs("hitta", "", "").unwrap().into_iter().map(|j| j.id).collect();
+        let dolda: Vec<_> = s.list_jobs("hitta", "", "dolda").unwrap().into_iter().map(|j| j.id).collect();
+        assert_eq!(inbox, ["b"]);
+        assert_eq!(dolda, ["a"]);
+        assert_eq!(s.counts().unwrap().hidden, 1);
+    }
+
+    #[test]
+    fn revert_stage_leaves_no_trace() {
+        let s = store_with(&[job("a", 50, "BEHÅLL")]);
+        s.set_user_state("a", "sökt").unwrap();
+        s.revert_stage("a", "").unwrap();
+        assert_eq!(s.get_job("a").unwrap().unwrap().user_state, "");
+        let n: i64 = s.db.lock().unwrap().query_row("SELECT COUNT(*) FROM stage_events", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 0);
+    }
+
+    #[test]
+    fn ai_score_overrides_rule_score_and_orders_list() {
+        let s = store_with(&[job("a", 90, "BEHÅLL"), job("b", 40, "BEHÅLL")]);
+        s.save_ai("b", &serde_json::json!({"score": 95})).unwrap();
+        let ids: Vec<_> = s.list_jobs("hitta", "", "").unwrap().into_iter().map(|j| (j.id, j.score, j.scored_by_ai)).collect();
+        assert_eq!(ids, [("b".into(), 95, true), ("a".into(), 90, false)]);
+    }
+
+    #[test]
+    fn my_list_orders_furthest_stage_first() {
+        let s = store_with(&[job("a", 50, "BEHÅLL"), job("b", 50, "BEHÅLL"), job("c", 50, "BEHÅLL")]);
+        s.set_user_state("a", "intresserad").unwrap();
+        s.set_user_state("b", "intervju").unwrap();
+        s.set_user_state("c", "dold").unwrap();
+        let ids: Vec<_> = s.list_jobs("lista", "", "").unwrap().into_iter().map(|j| j.id).collect();
+        assert_eq!(ids, ["b", "a"]);
+    }
+
+    #[test]
+    fn rescue_keeps_ad_out_of_filtered() {
+        let mut j = job("a", 10, "TA BORT");
+        j.filtered = "Fel yrkesområde".into();
+        let s = store_with(&[j.clone()]);
+        assert_eq!(s.list_jobs("hitta", "", "utsorterade").unwrap().len(), 1);
+        s.rescue("a").unwrap();
+        let run = s.start_run().unwrap();
+        s.finish_run(run, &[j], 0).unwrap();
+        assert_eq!(s.list_jobs("hitta", "", "utsorterade").unwrap().len(), 0);
+        assert_eq!(s.list_jobs("hitta", "", "").unwrap().len(), 1);
+    }
+}

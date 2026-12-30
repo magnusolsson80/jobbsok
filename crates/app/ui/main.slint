@@ -1,0 +1,194 @@
+import { Palette, Button, ScrollView, TextEdit, LineEdit, VerticalBox, HorizontalBox } from "std-widgets.slint";
+
+export struct JobItem {
+    id: string,
+    title: string,
+    employer: string,
+    place: string,
+    score: int,
+    stage: string,
+    is-new: bool,
+    expired: bool,
+}
+
+export struct JobDetail {
+    id: string,
+    title: string,
+    employer: string,
+    place: string,
+    published: string,
+    deadline: string,
+    url: string,
+    reason: string,
+    description: string,
+    stage: string,
+    notes: string,
+    score: int,
+}
+
+component Chip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    callback clicked;
+    border-radius: 14px;
+    height: 28px;
+    background: active ? Palette.accent-background : transparent;
+    border-width: 1px;
+    border-color: active ? Palette.accent-background : Palette.foreground.with-alpha(0.4);
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text { text: root.label; color: root.active ? Palette.accent-foreground : Palette.foreground; vertical-alignment: center; font-size: 13px; }
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+component ScoreBadge inherits Rectangle {
+    in property <int> score;
+    width: 40px;
+    height: 24px;
+    border-radius: 12px;
+    background: score >= 70 ? #2f855a : (score >= 45 ? #b7791f : Palette.foreground.with-alpha(0.6));
+    Text { text: root.score; color: white; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+}
+
+component TabButton inherits Rectangle {
+    in property <string> label;
+    in property <int> badge;
+    in property <bool> active;
+    callback clicked;
+    height: 36px;
+    border-radius: 8px;
+    background: active ? Palette.accent-background.with-alpha(0.22) : transparent;
+    HorizontalLayout {
+        padding-left: 12px; padding-right: 12px; spacing: 8px;
+        Text { text: root.label; vertical-alignment: center; font-weight: root.active ? 700 : 400; color: Palette.foreground; }
+        if root.badge > 0 : Text { text: root.badge; vertical-alignment: center; color: Palette.accent-background; font-size: 12px; }
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+export component MainWindow inherits Window {
+    title: "Jobbsök";
+    preferred-width: 1180px;
+    preferred-height: 760px;
+    min-width: 760px;
+    min-height: 480px;
+    background: Palette.background;
+
+    in property <[JobItem]> jobs;
+    in property <JobDetail> detail;
+    in property <bool> has-detail;
+    in property <int> inbox-count;
+    in property <int> mine-count;
+    in property <int> hidden-count;
+    in property <int> filtered-count;
+    in property <string> status-text;
+    in-out property <string> view: "hitta";
+    in-out property <string> filter: "";
+    in-out property <string> search;
+    in-out property <string> selected;
+
+    callback refresh();
+    callback select(string);
+    callback set-stage(string, string);
+    callback open-url(string);
+    callback save-notes(string, string);
+
+    HorizontalLayout {
+        // sidebar
+        Rectangle {
+            width: 190px;
+            background: Palette.alternate-background;
+            VerticalLayout {
+                padding: 12px; spacing: 4px; alignment: start;
+                Text { text: "Jobbsök"; font-size: 20px; font-weight: 800; color: Palette.foreground; }
+                Rectangle { height: 8px; }
+                TabButton { label: "Nya jobb"; badge: root.inbox-count; active: root.view == "hitta"; clicked => { root.view = "hitta"; root.filter = ""; root.refresh(); } }
+                TabButton { label: "Min lista"; badge: root.mine-count; active: root.view == "lista"; clicked => { root.view = "lista"; root.filter = ""; root.refresh(); } }
+            }
+        }
+
+        // list column
+        Rectangle {
+            width: 420px;
+            background: Palette.background;
+            VerticalLayout {
+                padding: 12px; spacing: 10px;
+                LineEdit {
+                    placeholder-text: "Sök titel, arbetsgivare eller ort";
+                    text <=> root.search;
+                    edited => { root.refresh(); }
+                }
+                if root.view == "hitta" : HorizontalLayout {
+                    spacing: 6px;
+                    Chip { label: "Alla"; active: root.filter == ""; clicked => { root.filter = ""; root.refresh(); } }
+                    Chip { label: "Bra"; active: root.filter == "bra"; clicked => { root.filter = "bra"; root.refresh(); } }
+                    Chip { label: "Nya"; active: root.filter == "nya"; clicked => { root.filter = "nya"; root.refresh(); } }
+                    Chip { label: "Dolda (\{root.hidden-count})"; active: root.filter == "dolda"; clicked => { root.filter = "dolda"; root.refresh(); } }
+                    Chip { label: "Utsorterade (\{root.filtered-count})"; active: root.filter == "utsorterade"; clicked => { root.filter = "utsorterade"; root.refresh(); } }
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 2px;
+                        for job in root.jobs : Rectangle {
+                            height: 64px;
+                            border-radius: 8px;
+                            background: job.id == root.selected ? Palette.accent-background.with-alpha(0.22) : (ta.has-hover ? Palette.foreground.with-alpha(0.07) : transparent);
+                            HorizontalLayout {
+                                padding: 8px; spacing: 10px;
+                                VerticalLayout {
+                                    alignment: center; spacing: 2px;
+                                    Text { text: job.title; font-weight: 700; overflow: elide; color: Palette.foreground; }
+                                    Text { text: job.employer + " · " + job.place; color: Palette.foreground.with-alpha(0.65); font-size: 12px; overflow: elide; }
+                                    if job.stage != "" : Text { text: job.stage; color: Palette.accent-background; font-size: 11px; }
+                                }
+                                VerticalLayout { alignment: center; ScoreBadge { score: job.score; } }
+                            }
+                            ta := TouchArea { clicked => { root.select(job.id); } }
+                        }
+                    }
+                }
+                Text { text: root.status-text; color: Palette.foreground.with-alpha(0.65); font-size: 12px; }
+            }
+        }
+
+        // detail
+        Rectangle {
+            background: Palette.background;
+            if !root.has-detail : Text {
+                text: "Välj en annons i listan.";
+                color: Palette.foreground.with-alpha(0.6); horizontal-alignment: center; vertical-alignment: center;
+            }
+            if root.has-detail : ScrollView {
+                VerticalLayout {
+                    padding: 20px; spacing: 12px; alignment: start;
+                    Text { text: root.detail.title; font-size: 22px; font-weight: 800; wrap: word-wrap; color: Palette.foreground; }
+                    Text { text: root.detail.employer + " · " + root.detail.place; color: Palette.foreground.with-alpha(0.65); }
+                    Text { text: root.detail.published != "" ? "Publicerad " + root.detail.published + (root.detail.deadline != "" ? " · Sista ansökningsdag " + root.detail.deadline : "") : ""; color: Palette.foreground.with-alpha(0.65); font-size: 12px; }
+                    HorizontalLayout {
+                        spacing: 8px; alignment: start;
+                        if root.detail.stage == "" : Button { text: "Intresserad"; primary: true; clicked => { root.set-stage(root.detail.id, "intresserad"); } }
+                        if root.detail.stage == "" : Button { text: "Sökt"; clicked => { root.set-stage(root.detail.id, "sökt"); } }
+                        if root.detail.stage == "" : Button { text: "Inte intresserad"; clicked => { root.set-stage(root.detail.id, "dold"); } }
+                        if root.detail.stage == "dold" : Button { text: "Visa igen"; clicked => { root.set-stage(root.detail.id, ""); } }
+                        if root.detail.stage == "intresserad" : Button { text: "Sökt"; primary: true; clicked => { root.set-stage(root.detail.id, "sökt"); } }
+                        if root.detail.stage == "sökt" : Button { text: "Intervju"; clicked => { root.set-stage(root.detail.id, "intervju"); } }
+                        if root.detail.stage == "intervju" : Button { text: "Erbjudande"; clicked => { root.set-stage(root.detail.id, "erbjudande"); } }
+                        if root.detail.stage != "" && root.detail.stage != "dold" : Button { text: "Avslag"; clicked => { root.set-stage(root.detail.id, "avslag"); } }
+                        if root.detail.url != "" : Button { text: "Öppna annonsen"; clicked => { root.open-url(root.detail.url); } }
+                    }
+                    if root.detail.reason != "" : Text { text: root.detail.reason; wrap: word-wrap; color: Palette.foreground; }
+                    Text { text: "Anteckningar"; font-weight: 700; }
+                    TextEdit {
+                        height: 90px;
+                        text: root.detail.notes;
+                        edited(t) => { root.save-notes(root.detail.id, t); }
+                    }
+                    Text { text: "Annonstext"; font-weight: 700; }
+                    Text { text: root.detail.description; wrap: word-wrap; color: Palette.foreground; }
+                }
+            }
+        }
+    }
+}

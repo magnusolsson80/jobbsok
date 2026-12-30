@@ -86,7 +86,9 @@ a tag like `v2.0.0` is pushed (copy this folder to its own repository, or move t
 | macOS | `Jobbsok-<version>-macos-universal.dmg` (Intel and Apple silicon) | `packaging/macos/build-dmg.sh` |
 | Windows | `Jobbsok-<version>-windows-x64-setup.exe` (per-user installer) and a portable `.zip` | Inno Setup, `packaging/windows/jobbsok.iss` |
 
-Local Linux build: `cargo build --release -p jobbsok && ./packaging/linux/build-linux.sh` (output in `dist/linux/`).
+Local Linux build: `./packaging/build-release.sh && ./packaging/linux/build-linux.sh` (output in `dist/linux/`). The release script
+remaps local folder names, so the binary does not carry your home folder or project path; a plain `cargo build --release` does.
+Trying the app on your real data: see `docs/CLICK-THROUGH.md`.
 The `.rpm` has the same package name as the Python version's, so installing it upgrades that one.
 Installed on Linux, the app needs only fontconfig; Wayland, xkbcommon and OpenGL are loaded on demand. Claude Code must be
 installed and logged in on every system for the AI features (`claude` in PATH, or set its path in Settings).

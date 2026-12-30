@@ -55,6 +55,9 @@ pub struct JobRow {
     pub description: String, pub deadline: String, pub user_state: String, pub notes: String,
     pub watched: String, pub filtered_reason: String, pub is_new: bool, pub expired: bool,
     pub ai: Option<Value>,
+    pub letter: String,
+    pub prep: Option<Value>,
+    pub cv: Option<Value>,
 }
 
 pub struct Store { db: Mutex<Connection> }
@@ -114,6 +117,9 @@ impl Store {
             description: text(r, "description"), deadline: text(r, "deadline"), user_state: text(r, "user_state"),
             notes: text(r, "notes"), watched, filtered_reason: text(r, "filtered_reason"),
             is_new: false, expired: false, ai,
+            letter: text(r, "letter"),
+            prep: serde_json::from_str(&text(r, "prep")).ok(),
+            cv: serde_json::from_str(&text(r, "cv_json")).ok(),
         }
     }
 
@@ -262,6 +268,18 @@ impl Store {
         self.db.lock().unwrap().execute(
             "UPDATE jobs SET filtered_reason='', rescued=1, status=CASE WHEN status='TA BORT' THEN 'MANUELL KONTROLL' ELSE status END WHERE id=?",
             [id]).map(|_| ())
+    }
+
+    pub fn set_letter(&self, id: &str, letter: &str) -> rusqlite::Result<()> {
+        self.db.lock().unwrap().execute("UPDATE jobs SET letter=? WHERE id=?", params![letter, id]).map(|_| ())
+    }
+
+    pub fn save_prep(&self, id: &str, prep: &Value) -> rusqlite::Result<()> {
+        self.db.lock().unwrap().execute("UPDATE jobs SET prep=?, prep_at=? WHERE id=?", params![prep.to_string(), now(), id]).map(|_| ())
+    }
+
+    pub fn save_cv(&self, id: &str, cv: &Value) -> rusqlite::Result<()> {
+        self.db.lock().unwrap().execute("UPDATE jobs SET cv_json=?, cv_at=? WHERE id=?", params![cv.to_string(), now(), id]).map(|_| ())
     }
 
     pub fn save_description(&self, id: &str, text: &str) -> rusqlite::Result<()> {

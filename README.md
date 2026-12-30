@@ -13,15 +13,19 @@ the Jobtech search (retries, paging, region/municipality/remote, watched compani
 the `claude -p` transport (isolated calls; Gmail calls allow only the three read tools and block every write tool, with the
 connector start-up check and retries), the candidate profile, and the AI assessment (prompt, schema, consistency guard,
 batch with full-ad fetch and stop-on-fatal-error), and the Slint window with Uppdatera/Avbryt, Bedöm med AI / Bedöm översta
-and an assessment panel in the detail view.
+and an assessment panel in the detail view; cover letters (Swedish/English by ad language, private-detail and sample-copy
+guards), interview preparation, and tailored CVs with the anti-fabrication validator (unknown skills removed, employers,
+periods, figures and names flagged), generated and saved from a Dokument section (Brev / Intervju / Anpassat CV, Skapa, Kopiera,
+editable letter).
 
 Verified against the Python app: the matcher gives identical status, score, reason and counts on all 184 stored ads,
 and a live search returns the same 165 ads with the same status, score and filtered state (0 failed calls).
 
-Verified with the real `claude -p`: one ad assessed end to end and saved (score, recommendation, fields).
+Verified with the real `claude -p`: one ad assessed end to end; letter, interview prep and tailored CV generated and saved
+(CV validator: no warnings). The CV validator gives identical results to the Python one on 60 randomised cases (280 warnings).
 The assessment prompt still contains the original owner's goal text; it must move into settings before the app is shared.
 
 Not yet ported: career pages for watched companies (Teamtailor/Greenhouse/Lever), formatted ad text (`description_fmt`),
-manual ads, letters, tailored CV, interview prep, Gmail reply detection and reply drafts,
-settings dialogs, Sökjournal/Översikt, .docx export, backup, reminders, scheduler, packaging (CI template in `ci/build.yml`).
+manual ads, Gmail reply detection and reply drafts, follow-up and apply-mail drafts, manual ads (extract from pasted text),
+settings dialogs, Sökjournal/Översikt, .docx export of letter and CV (the Python version has its own writer), backup, reminders, scheduler, packaging (CI template in `ci/build.yml`).
 Constraints carried over: the app never sends anything; Gmail is read-only; no API key, only `claude -p`.

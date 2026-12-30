@@ -3,10 +3,13 @@ pub mod assess;
 pub mod claude;
 pub mod config;
 pub mod jobtech;
+pub mod letter;
 pub mod matching;
 pub mod rules;
 pub mod runner;
+pub mod tailor;
 pub mod paths;
+pub mod prep;
 pub mod profile;
 pub mod store;
 

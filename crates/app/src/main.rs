@@ -1,4 +1,4 @@
-use jobbsok_core::{config, jobtech, paths, rules::Rules, runner, JobRow, Store};
+use jobbsok_core::{config, jobtech, paths, prep, rules::Rules, runner, tailor, JobRow, Store};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -79,7 +79,21 @@ fn reload(win: &MainWindow, store: &Store) {
     win.set_jobs(ModelRc::from(Rc::new(VecModel::from(rows.iter().map(item).collect::<Vec<_>>()))));
     let selected = win.get_selected().to_string();
     match store.get_job(&selected).ok().flatten() {
-        Some(j) => { win.set_detail(detail(&j)); win.set_has_detail(true); }
+        Some(j) => {
+            let name = config::load().sender_name;
+            let (text, warnings) = match win.get_doc_kind().as_str() {
+                "prep" => (j.prep.as_ref().map(|p| prep::to_text(p, Some(&j))).unwrap_or_default(), String::new()),
+                "cv" => match &j.cv {
+                    Some(c) => (tailor::to_text(c, &name), c["warnings"].as_array().map(|w| w.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join("\n")).unwrap_or_default()),
+                    None => (String::new(), String::new()),
+                },
+                _ => (j.letter.clone(), String::new()),
+            };
+            win.set_doc_text(text.into());
+            win.set_doc_warnings(warnings.into());
+            win.set_detail(detail(&j));
+            win.set_has_detail(true);
+        }
         None => { win.set_has_detail(false); }
     }
 }
@@ -144,6 +158,29 @@ fn start_assess(win: &MainWindow, store: Arc<Store>, ids: Vec<String>, cancel: A
     });
 }
 
+/// Generates a letter, interview preparation or tailored CV on a worker thread.
+fn start_doc(win: &MainWindow, store: Arc<Store>, id: String, kind: &str) {
+    let doc = match kind { "prep" => runner::Doc::Prep, "cv" => runner::Doc::Cv, _ => runner::Doc::Letter };
+    let label = match doc { runner::Doc::Prep => "Intervjuförberedelse", runner::Doc::Cv => "Anpassat CV", runner::Doc::Letter => "Brev" };
+    let cfg = config::load();
+    win.set_ai_busy(true);
+    win.set_search_status(format!("{label}: Claude {} arbetar …", cfg.ai_model).into());
+    let weak = win.as_weak();
+    std::thread::spawn(move || {
+        let msg = match runner::generate_doc(&store, &cfg, &id, doc, "") {
+            Ok(_) => format!("{label} klart"),
+            Err(e) => format!("{label}: {e}"),
+        };
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(w) = weak.upgrade() { w.set_ai_busy(false); w.set_search_status(msg.into()); w.invoke_refresh(); }
+        });
+    });
+}
+
+fn copy_to_clipboard(text: &str) -> bool {
+    arboard::Clipboard::new().and_then(|mut c| c.set_text(text.to_string())).is_ok()
+}
+
 fn open_url(url: &str) {
     if !(url.starts_with("https://") || url.starts_with("http://")) { return; }
     #[cfg(target_os = "linux")] let cmd = "xdg-open";
@@ -184,6 +221,15 @@ fn main() -> Result<(), slint::PlatformError> {
             start_assess(&w, s.clone(), ids, c.clone());
         }
     } });
+    win.on_doc_changed({ let w = win.as_weak(); let s = store.clone(); move || { if let Some(w) = w.upgrade() { reload(&w, &s); } } });
+    win.on_generate_doc({ let w = win.as_weak(); let s = store.clone(); move |id, kind| {
+        if let Some(w) = w.upgrade() { start_doc(&w, s.clone(), id.to_string(), &kind); }
+    } });
+    win.on_copy_text({ let w = win.as_weak(); move |t| {
+        let ok = copy_to_clipboard(&t);
+        if let Some(w) = w.upgrade() { w.set_search_status(if ok { "Kopierat" } else { "Kunde inte kopiera" }.into()); }
+    } });
+    win.on_save_letter({ let s = store.clone(); move |id, t| { let _ = s.set_letter(&id, &t); } });
     win.on_open_url(|u| open_url(&u));
     win.on_save_notes({ let s = store.clone(); move |id, t| { let _ = s.set_notes(&id, &t); } });
 

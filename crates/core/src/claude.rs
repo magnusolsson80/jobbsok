@@ -102,6 +102,17 @@ fn run_process_owned(exe: &Path, args: &[String], stdin: &str, timeout: Duration
     Ok((out.join().unwrap_or_default(), errt.join().unwrap_or_default()))
 }
 
+/// The JSON object from a schema call: `structured_output`, else the `result` text parsed as JSON.
+pub fn structured(data: &Value) -> Result<serde_json::Map<String, Value>, AiError> {
+    match data.get("structured_output") {
+        Some(Value::Object(o)) => Ok(o.clone()),
+        _ => match serde_json::from_str::<Value>(data["result"].as_str().unwrap_or("")) {
+            Ok(Value::Object(o)) => Ok(o),
+            _ => Err(AiError("Svaret var inte giltig JSON.".into())),
+        },
+    }
+}
+
 fn check_result(data: Value) -> Result<Value, AiError> {
     if data["is_error"].as_bool().unwrap_or(false) {
         let msg = data["result"].as_str().filter(|s| !s.is_empty()).unwrap_or("Okänt fel").to_string();

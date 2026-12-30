@@ -94,6 +94,9 @@ export component MainWindow inherits Window {
     in property <string> status-text;
     in property <bool> searching;
     in property <bool> ai-busy;
+    in-out property <string> doc-kind: "letter";
+    in property <string> doc-text;
+    in property <string> doc-warnings;
     in property <string> search-status;
     in-out property <string> view: "hitta";
     in-out property <string> filter: "";
@@ -105,6 +108,10 @@ export component MainWindow inherits Window {
     callback cancel-search();
     callback assess-one(string);
     callback assess-top();
+    callback doc-changed();
+    callback generate-doc(string, string);
+    callback copy-text(string);
+    callback save-letter(string, string);
     callback select(string);
     callback set-stage(string, string);
     callback open-url(string);
@@ -228,6 +235,30 @@ export component MainWindow inherits Window {
                         }
                     }
                     if !root.detail.has-ai && root.detail.reason != "" : Text { text: root.detail.reason; wrap: word-wrap; color: Palette.foreground; }
+                    Text { text: "Dokument"; font-weight: 700; }
+                    HorizontalLayout {
+                        spacing: 6px; alignment: start;
+                        Chip { label: "Brev"; active: root.doc-kind == "letter"; clicked => { root.doc-kind = "letter"; root.doc-changed(); } }
+                        Chip { label: "Intervju"; active: root.doc-kind == "prep"; clicked => { root.doc-kind = "prep"; root.doc-changed(); } }
+                        Chip { label: "Anpassat CV"; active: root.doc-kind == "cv"; clicked => { root.doc-kind = "cv"; root.doc-changed(); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px; alignment: start;
+                        Button {
+                            text: root.doc-text == "" ? "Skapa" : "Skapa om";
+                            enabled: !root.ai-busy;
+                            clicked => { root.generate-doc(root.detail.id, root.doc-kind); }
+                        }
+                        Button { text: "Kopiera"; enabled: root.doc-text != ""; clicked => { root.copy-text(root.doc-text); } }
+                    }
+                    if root.doc-warnings != "" : Text { text: root.doc-warnings; wrap: word-wrap; color: #b7791f; font-size: 12px; }
+                    if root.doc-text != "" : TextEdit {
+                        height: 320px;
+                        text: root.doc-text;
+                        read-only: root.doc-kind != "letter";
+                        wrap: word-wrap;
+                        edited(t) => { if (root.doc-kind == "letter") { root.save-letter(root.detail.id, t); } }
+                    }
                     Text { text: "Anteckningar"; font-weight: 700; }
                     TextEdit {
                         height: 90px;

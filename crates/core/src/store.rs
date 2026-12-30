@@ -58,6 +58,10 @@ pub struct JobRow {
     pub letter: String,
     pub prep: Option<Value>,
     pub cv: Option<Value>,
+    pub stage_at: String,
+    pub mail: Option<Value>,
+    pub mail_new: bool,
+    pub mail_checked_at: String,
 }
 
 pub struct Store { db: Mutex<Connection> }
@@ -120,7 +124,20 @@ impl Store {
             letter: text(r, "letter"),
             prep: serde_json::from_str(&text(r, "prep")).ok(),
             cv: serde_json::from_str(&text(r, "cv_json")).ok(),
+            stage_at: text(r, "stage_at"),
+            mail_checked_at: text(r, "mail_checked_at"),
+            mail_new: false,
+            mail: None,
         }
+    }
+
+    /// Fills in the reply found in Gmail. An automatic confirmation ("we received your application") is information,
+    /// not something to act on, so it never counts as new.
+    fn with_mail(mut j: JobRow, r: &Row) -> JobRow {
+        j.mail = serde_json::from_str(&text(r, "mail_json")).ok();
+        let seen = text(r, "mail_seen");
+        j.mail_new = j.mail.as_ref().is_some_and(|m| m["kind"] != "bekräftelse" && m["key"].as_str().unwrap_or("") != seen);
+        j
     }
 
     fn latest_run(db: &Connection) -> i64 {
@@ -206,7 +223,7 @@ impl Store {
         let sql = format!("SELECT * FROM jobs WHERE {} ORDER BY {order}", wh.join(" AND "));
         let mut st = db.prepare(&sql)?;
         let mut rows: Vec<JobRow> = st.query_map(params_from_iter(args), |r| {
-            let mut j = Self::row(r);
+            let mut j = Self::with_mail(Self::row(r), r);
             let (first, last, manual) = (int(r, "first_run"), int(r, "last_run"), int(r, "manual"));
             j.is_new = !first_ever && first == latest && last == latest;
             j.expired = last != latest && manual == 0;
@@ -236,7 +253,7 @@ impl Store {
     pub fn get_job(&self, id: &str) -> rusqlite::Result<Option<JobRow>> {
         let db = self.db.lock().unwrap();
         let mut st = db.prepare("SELECT * FROM jobs WHERE id=?")?;
-        let mut rows = st.query_map([id], |r| Ok(Self::row(r)))?;
+        let mut rows = st.query_map([id], |r| Ok(Self::with_mail(Self::row(r), r)))?;
         rows.next().transpose()
     }
 
@@ -288,6 +305,25 @@ impl Store {
         }
         tx.commit()?;
         Ok(count)
+    }
+
+    /// Saves a found reply. When nothing was found only the check time is updated (an earlier reply is kept).
+    pub fn save_mail(&self, id: &str, result: Option<&Value>) -> rusqlite::Result<()> {
+        let db = self.db.lock().unwrap();
+        match result {
+            Some(r) => db.execute("UPDATE jobs SET mail_json=?, mail_checked_at=? WHERE id=?", params![r.to_string(), now(), id]),
+            None => db.execute("UPDATE jobs SET mail_checked_at=? WHERE id=?", params![now(), id]),
+        }.map(|_| ())
+    }
+
+    /// Marks the current reply as read.
+    pub fn dismiss_mail(&self, id: &str) -> rusqlite::Result<()> {
+        if let Some(job) = self.get_job(id)? {
+            if let Some(key) = job.mail.as_ref().and_then(|m| m["key"].as_str()) {
+                self.db.lock().unwrap().execute("UPDATE jobs SET mail_seen=? WHERE id=?", params![key, id])?;
+            }
+        }
+        Ok(())
     }
 
     pub fn set_letter(&self, id: &str, letter: &str) -> rusqlite::Result<()> {

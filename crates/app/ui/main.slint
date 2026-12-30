@@ -32,6 +32,19 @@ export struct JobDetail {
     ai-gap: string,
     ai-reason: string,
     ai-model: string,
+    show-mail: bool,
+    has-mail: bool,
+    mail-kind: string,
+    mail-date: string,
+    mail-sender: string,
+    mail-subject: string,
+    mail-summary: string,
+    mail-new: bool,
+    mail-stage: string,
+    mail-stage-label: string,
+    mail-thread: string,
+    mail-checked: string,
+    mail-can-reply: bool,
 }
 
 component Chip inherits Rectangle {
@@ -94,6 +107,7 @@ export component MainWindow inherits Window {
     in property <string> status-text;
     in property <bool> searching;
     in property <bool> ai-busy;
+    in property <bool> mail-busy;
     in-out property <string> doc-kind: "letter";
     in property <string> doc-text;
     in property <string> doc-warnings;
@@ -109,6 +123,11 @@ export component MainWindow inherits Window {
     callback cancel-search();
     callback assess-one(string);
     callback assess-top();
+    callback check-mail(string);
+    callback check-all-mail();
+    callback open-gmail(string);
+    callback open-reply(string);
+    callback dismiss-mail(string);
     callback doc-changed();
     callback generate-doc(string, string);
     callback copy-text(string);
@@ -132,6 +151,7 @@ export component MainWindow inherits Window {
                 Rectangle { height: 16px; }
                 if !root.searching : Button { text: "Uppdatera"; clicked => { root.start-search(); } }
                 if root.searching : Button { text: "Avbryt"; clicked => { root.cancel-search(); } }
+                Button { text: "Kolla svar"; enabled: !root.mail-busy && !root.searching; clicked => { root.check-all-mail(); } }
                 Button { text: "Inställningar"; clicked => { root.open-settings(); } }
                 Button { text: "Bedöm översta"; enabled: !root.ai-busy && !root.searching; clicked => { root.assess-top(); } }
                 Text { text: root.search-status; wrap: word-wrap; font-size: 12px; color: Palette.foreground.with-alpha(0.65); }
@@ -237,6 +257,32 @@ export component MainWindow inherits Window {
                         }
                     }
                     if !root.detail.has-ai && root.detail.reason != "" : Text { text: root.detail.reason; wrap: word-wrap; color: Palette.foreground; }
+                    if root.detail.show-mail : Rectangle {
+                        border-radius: 10px;
+                        background: Palette.alternate-background;
+                        VerticalLayout {
+                            padding: 14px; spacing: 6px;
+                            Text { text: "Svar i Gmail"; font-weight: 700; color: Palette.foreground; }
+                            if !root.detail.has-mail : Text {
+                                text: root.detail.mail-checked != "" ? "Inget svar hittat. Kontrollerat " + root.detail.mail-checked + "." : "Claude söker i din Gmail efter svar från företaget. Det är bara läsning, och inget skickas eller ändras.";
+                                wrap: word-wrap; color: Palette.foreground.with-alpha(0.7);
+                            }
+                            if root.detail.has-mail : HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: root.detail.mail-kind + " · " + root.detail.mail-date + (root.detail.mail-new ? " · Ny" : ""); font-weight: 700; color: root.detail.mail-new ? #2f855a : Palette.foreground; }
+                            }
+                            if root.detail.has-mail : Text { text: root.detail.mail-sender + " – " + root.detail.mail-subject; wrap: word-wrap; color: Palette.foreground; }
+                            if root.detail.has-mail : Text { text: root.detail.mail-summary; wrap: word-wrap; color: Palette.foreground; }
+                            HorizontalLayout {
+                                spacing: 8px; alignment: start;
+                                Button { text: root.detail.has-mail ? "Kolla igen" : "Kolla svar"; enabled: !root.mail-busy; clicked => { root.check-mail(root.detail.id); } }
+                                if root.detail.mail-stage != "" : Button { text: "Flytta till " + root.detail.mail-stage-label; primary: true; clicked => { root.dismiss-mail(root.detail.id); root.set-stage(root.detail.id, root.detail.mail-stage); } }
+                                if root.detail.mail-thread != "" : Button { text: "Öppna i Gmail"; clicked => { root.open-gmail(root.detail.mail-thread); } }
+                                if root.detail.mail-can-reply : Button { text: "Skriv svarsförslag"; enabled: !root.mail-busy; clicked => { root.open-reply(root.detail.id); } }
+                                if root.detail.mail-new : Button { text: "Markera som läst"; clicked => { root.dismiss-mail(root.detail.id); } }
+                            }
+                        }
+                    }
                     Text { text: "Dokument"; font-weight: 700; }
                     HorizontalLayout {
                         spacing: 6px; alignment: start;
@@ -448,6 +494,62 @@ export component SettingsWindow inherits Window {
             Rectangle { }
             Button { text: "Avbryt"; clicked => { root.cancel(); } }
             Button { text: "Spara"; primary: true; clicked => { root.save(); } }
+        }
+    }
+}
+
+export component ReplyWindow inherits Window {
+    title: "Svarsförslag";
+    preferred-width: 720px;
+    preferred-height: 700px;
+    min-width: 520px;
+    min-height: 420px;
+    background: Palette.background;
+
+    in property <bool> busy;
+    in property <string> info;
+    in property <string> error;
+    in property <string> questions;
+    in property <string> hint;
+    in-out property <string> to;
+    in-out property <string> subject;
+    in-out property <string> body;
+    in property <string> message;
+
+    callback copy-body(string);
+    callback open-mail(string, string, string);
+    callback regenerate();
+    callback close-window();
+
+    VerticalLayout {
+        padding: 16px; spacing: 10px;
+        if root.busy : VerticalLayout {
+            alignment: center; vertical-stretch: 1;
+            Text { text: "Läser mejlet och skriver ett svar …"; horizontal-alignment: center; font-size: 16px; color: Palette.foreground; }
+            Text { text: "Claude läser tråden i din Gmail (bara läsning). Det tar ungefär en halv minut."; horizontal-alignment: center; wrap: word-wrap; color: Palette.foreground.with-alpha(0.65); }
+        }
+        if !root.busy && root.error != "" : VerticalLayout {
+            alignment: center; vertical-stretch: 1; spacing: 12px;
+            Text { text: root.error; wrap: word-wrap; horizontal-alignment: center; color: Palette.foreground; }
+            HorizontalLayout { alignment: center; Button { text: "Försök igen"; clicked => { root.regenerate(); } } }
+        }
+        if !root.busy && root.error == "" : VerticalLayout {
+            spacing: 10px; vertical-stretch: 1;
+            Text { text: root.info; wrap: word-wrap; color: Palette.foreground.with-alpha(0.75); font-size: 12px; }
+            if root.questions != "" : Text { text: root.questions; wrap: word-wrap; color: Palette.foreground; font-size: 12px; }
+            Field { label: "Till"; value <=> root.to; }
+            Field { label: "Ämne"; value <=> root.subject; }
+            TextEdit { text <=> root.body; wrap: word-wrap; vertical-stretch: 1; }
+            Text { text: root.hint; wrap: word-wrap; font-size: 12px; color: #b7791f; }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Text { text: root.message; vertical-alignment: center; color: Palette.foreground.with-alpha(0.75); }
+            Rectangle { }
+            Button { text: "Skapa om"; enabled: !root.busy; clicked => { root.regenerate(); } }
+            Button { text: "Kopiera"; enabled: !root.busy && root.body != ""; clicked => { root.copy-body(root.body); } }
+            Button { text: "Öppna som mejl"; enabled: !root.busy && root.body != "" && root.to != ""; clicked => { root.open-mail(root.to, root.subject, root.body); } }
+            Button { text: "Stäng"; primary: true; clicked => { root.close-window(); } }
         }
     }
 }

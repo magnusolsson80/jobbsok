@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 slint::include_modules!();
 
+mod reply_ui;
 mod settings_ui;
 
 fn stage_label(s: &str) -> &'static str {
@@ -37,12 +38,31 @@ fn ai_text(j: &JobRow, key: &str) -> SharedString {
     j.ai.as_ref().and_then(|a| a[key].as_str()).unwrap_or("").into()
 }
 
+fn stage_name(stage: &str) -> &'static str { stage_label(stage) }
+
+fn mail_field(j: &JobRow, key: &str) -> SharedString { j.mail.as_ref().and_then(|m| m[key].as_str()).unwrap_or("").into() }
+
 fn detail(j: &JobRow) -> JobDetail {
+    let kind = j.mail.as_ref().and_then(|m| m["kind"].as_str()).unwrap_or("");
+    let suggested = j.mail.as_ref().and_then(|m| m["suggested_stage"].as_str()).unwrap_or("");
     let ai_summary = j.ai.as_ref().map(|a| {
         let g = |k: &str| a[k].as_str().unwrap_or("").to_string();
         format!("{} · {} · {} · spärr: {} · {}/100", g("category"), g("match"), g("source_quality"), g("blocker"), j.score)
     }).unwrap_or_default();
     JobDetail {
+        show_mail: matches!(j.user_state.as_str(), "sökt" | "intervju") || j.mail.is_some(),
+        has_mail: j.mail.is_some(),
+        mail_kind: { let mut c = kind.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default().into() },
+        mail_date: mail_field(j, "date"),
+        mail_sender: { let s = mail_field(j, "sender"); if s.is_empty() { "Okänd avsändare".into() } else { s } },
+        mail_subject: mail_field(j, "subject"),
+        mail_summary: mail_field(j, "summary"),
+        mail_new: j.mail_new,
+        mail_stage: if !suggested.is_empty() && j.user_state != suggested { suggested.into() } else { "".into() },
+        mail_stage_label: stage_name(suggested).into(),
+        mail_thread: mail_field(j, "thread_id"),
+        mail_checked: j.mail_checked_at.replace('T', " ").chars().take(16).collect::<String>().into(),
+        mail_can_reply: matches!(kind, "fråga" | "intervjuinbjudan" | "erbjudande" | "annat"),
         has_ai: j.ai.is_some(),
         ai_recommendation: ai_text(j, "recommendation"),
         ai_summary: ai_summary.into(),
@@ -183,13 +203,43 @@ fn copy_to_clipboard(text: &str) -> bool {
     arboard::Clipboard::new().and_then(|mut c| c.set_text(text.to_string())).is_ok()
 }
 
-fn open_url(url: &str) {
-    if !(url.starts_with("https://") || url.starts_with("http://")) { return; }
+/// Looks for replies in Gmail (read-only) for one application or all of them.
+fn start_mail(win: &MainWindow, store: Arc<Store>, ids: Option<Vec<String>>) {
+    if runner::mail_candidates(&store, ids.as_deref()).is_empty() {
+        win.set_search_status("Inga ansökningar att kolla. Markera en annons som Sökt eller Intervju först.".into());
+        return;
+    }
+    win.set_mail_busy(true);
+    win.set_search_status("Claude söker i din Gmail (bara läsning) …".into());
+    let cfg = config::load();
+    let weak = win.as_weak();
+    std::thread::spawn(move || {
+        let progress_weak = weak.clone();
+        let progress = move |n: usize, total: usize| {
+            let (w, msg) = (progress_weak.clone(), format!("Gmail: {n}/{total} ansökningar kontrollerade"));
+            let _ = slint::invoke_from_event_loop(move || { if let Some(w) = w.upgrade() { w.set_search_status(msg.into()); } });
+        };
+        let run = runner::check_mail_for(&store, &cfg, ids.as_deref(), &progress);
+        let news = run.new_replies.iter().filter(|r| r["kind"] != "bekräftelse").count();
+        let msg = if !run.error.is_empty() { run.error.clone() }
+            else if news > 0 { format!("{} ansökningar kontrollerade, {news} nya svar", run.checked) }
+            else { format!("{} ansökningar kontrollerade, inga nya svar", run.checked) };
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(w) = weak.upgrade() { w.set_mail_busy(false); w.set_search_status(msg.into()); w.invoke_refresh(); }
+        });
+    });
+}
+
+/// Opens a link or a mailto: address in the system's default program. Only http(s) and mailto are ever opened.
+fn open_external(url: &str) {
+    if !(url.starts_with("https://") || url.starts_with("http://") || url.starts_with("mailto:")) { return; }
     #[cfg(target_os = "linux")] let cmd = "xdg-open";
     #[cfg(target_os = "macos")] let cmd = "open";
     #[cfg(target_os = "windows")] let cmd = "explorer";
     let _ = std::process::Command::new(cmd).arg(url).spawn();
 }
+
+fn open_url(url: &str) { open_external(url); }
 
 fn main() -> Result<(), slint::PlatformError> {
     let store = Arc::new(Store::open(&paths::db_path()).expect("could not open the database"));
@@ -233,6 +283,14 @@ fn main() -> Result<(), slint::PlatformError> {
     } });
     win.on_save_letter({ let s = store.clone(); move |id, t| { let _ = s.set_letter(&id, &t); } });
     win.on_open_settings({ let w = win.as_weak(); let s = store.clone(); move || { settings_ui::open(w.clone(), s.clone()); } });
+    win.on_check_mail({ let w = win.as_weak(); let s = store.clone(); move |id| { if let Some(w) = w.upgrade() { start_mail(&w, s.clone(), Some(vec![id.to_string()])); } } });
+    win.on_check_all_mail({ let w = win.as_weak(); let s = store.clone(); move || { if let Some(w) = w.upgrade() { start_mail(&w, s.clone(), None); } } });
+    win.on_open_gmail(|tid| {
+        // The thread id was validated (hex, 12-20 characters) when the result was saved, but check again before building a link.
+        if tid.len() >= 12 && tid.len() <= 20 && tid.chars().all(|c| c.is_ascii_hexdigit()) { open_url(&format!("https://mail.google.com/mail/u/0/#all/{tid}")); }
+    });
+    win.on_dismiss_mail({ let w = win.as_weak(); let s = store.clone(); move |id| { let _ = s.dismiss_mail(&id); if let Some(w) = w.upgrade() { reload(&w, &s); } } });
+    win.on_open_reply({ let s = store.clone(); move |id| { reply_ui::open(id.to_string(), s.clone()); } });
     win.on_open_url(|u| open_url(&u));
     win.on_save_notes({ let s = store.clone(); move |id, t| { let _ = s.set_notes(&id, &t); } });
 

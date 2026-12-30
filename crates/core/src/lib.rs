@@ -4,6 +4,7 @@ pub mod claude;
 pub mod config;
 pub mod jobtech;
 pub mod letter;
+pub mod mail;
 pub mod matching;
 pub mod rules;
 pub mod runner;

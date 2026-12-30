@@ -16,7 +16,11 @@ batch with full-ad fetch and stop-on-fatal-error), and the Slint window with Upp
 and an assessment panel in the detail view; cover letters (Swedish/English by ad language, private-detail and sample-copy
 guards), interview preparation, and tailored CVs with the anti-fabrication validator (unknown skills removed, employers,
 periods, figures and names flagged), generated and saved from a Dokument section (Brev / Intervju / Anpassat CV, Skapa, Kopiera,
-editable letter); and a Settings window (Sök, Sökord, AI, Material: places, coverage, watched companies, automation,
+editable letter); Gmail reply detection (read-only: Claude may only search and read threads; applications in Sökt/Intervju are checked in
+chunks of 6; confirmations never count as new; thread ids are validated before they become a link; "Flytta till …",
+"Öppna i Gmail", "Markera som läst") and reply drafts (a Svarsförslag window: your three saved answers are inserted by
+code, the model writes only placeholders for them, amounts not from your own answer are replaced by [fyll i: belopp],
+closing and signature are enforced by code, nothing is sent: Kopiera or Öppna som mejl), and a Settings window (Sök, Sökord, AI, Material: places, coverage, watched companies, automation,
 search-term lists with |whole-word| markers, model and Claude path with a status check, CV and letter import from .docx/.txt,
 your goal text, candidate profile with validation, answers to employer questions, sender details). Saving is lossless:
 unknown keys in `config.json` are kept, and Save without changes leaves config, rules and profile identical.
@@ -25,10 +29,11 @@ Verified against the Python app: the matcher gives identical status, score, reas
 and a live search returns the same 165 ads with the same status, score and filtered state (0 failed calls).
 
 Verified with the real `claude -p`: one ad assessed end to end; letter, interview prep and tailored CV generated and saved
-(CV validator: no warnings). The CV validator gives identical results to the Python one on 60 randomised cases (280 warnings).
+(CV validator: no warnings). A real read-only Gmail check of the 11 saved applications found the same 6 replies with identical
+reply keys as the Python app; a real reply draft was produced from a real thread. The CV validator gives identical results to the Python one on 60 randomised cases (280 warnings).
 The assessment goal text now lives in Settings (Mitt mål); an empty goal gives a generic text.
 
 Not yet ported: career pages for watched companies (Teamtailor/Greenhouse/Lever), formatted ad text (`description_fmt`),
-manual ads, Gmail reply detection and reply drafts, follow-up and apply-mail drafts, manual ads (extract from pasted text),
+manual ads, follow-up and apply-mail drafts, manual ads (extract from pasted text),
 A-kassa settings page, backup settings, a visual profile editor, Sökjournal/Översikt, .docx export of letter and CV (the Python version has its own writer), backup, reminders, scheduler, packaging (CI template in `ci/build.yml`).
 Constraints carried over: the app never sends anything; Gmail is read-only; no API key, only `claude -p`.

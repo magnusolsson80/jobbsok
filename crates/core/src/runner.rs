@@ -87,3 +87,54 @@ pub fn generate_doc(store: &Store, cfg: &Config, id: &str, doc: Doc, instruction
         }
     }
 }
+
+const MAIL_STAGES: [&str; 2] = ["sökt", "intervju"];
+const MAIL_CHUNK: usize = 6;     // applications per Claude call
+
+/// Applications worth checking for a reply: in Sökt or Intervju and with a date for the stage.
+pub fn mail_candidates(store: &Store, ids: Option<&[String]>) -> Vec<crate::JobRow> {
+    store.list_jobs("lista", "", "").unwrap_or_default().into_iter()
+        .filter(|j| MAIL_STAGES.contains(&j.user_state.as_str()) && !j.stage_at.is_empty())
+        .filter(|j| ids.is_none_or(|ids| ids.contains(&j.id)))
+        .collect()
+}
+
+pub struct MailRun { pub new_replies: Vec<serde_json::Value>, pub checked: usize, pub error: String }
+
+/// Looks for replies in Gmail (read-only) for applications in Sökt/Intervju. A new reply is one whose key differs from the
+/// saved one. Stops at the first error and reports what was done so far.
+pub fn check_mail_for(store: &Store, cfg: &Config, ids: Option<&[String]>, progress: &dyn Fn(usize, usize)) -> MailRun {
+    let name = if cfg.sender_name.is_empty() { "kandidaten" } else { &cfg.sender_name };
+    let jobs = mail_candidates(store, ids);
+    let mut run = MailRun { new_replies: vec![], checked: 0, error: String::new() };
+    for chunk in jobs.chunks(MAIL_CHUNK) {
+        let results = match crate::mail::check_mail(&cfg.ai_model, name, chunk, &cfg.claude_path) {
+            Ok(r) => r,
+            Err(e) => { run.error = e.0; return run; }
+        };
+        for job in chunk {
+            let res = results.iter().find(|r| r["job_id"] == job.id.as_str());
+            let previous = job.mail.as_ref().and_then(|m| m["key"].as_str()).unwrap_or("").to_string();
+            let _ = store.save_mail(&job.id, res);
+            if let Some(r) = res {
+                if r["key"].as_str().unwrap_or("") != previous { run.new_replies.push(r.clone()); }
+            }
+        }
+        run.checked += chunk.len();
+        progress(run.checked, jobs.len());
+    }
+    run
+}
+
+/// A reply draft for an application whose mail was found in Gmail. Reads the employer's mail (read-only) and returns a proposal.
+pub fn draft_reply_for(store: &Store, cfg: &Config, id: &str) -> Result<crate::mail::Reply, AiError> {
+    let (name, cv) = inputs(cfg);
+    let job = store.get_job(id).ok().flatten().ok_or_else(|| AiError("Annonsen finns inte längre.".into()))?;
+    let answers = crate::mail::Answers { salary: cfg.answer_salary.clone(), start: cfg.answer_start.clone(), security: cfg.answer_security.clone() };
+    let sender = [cfg.sender_name.clone(), cfg.sender_phone.clone(), cfg.sender_email.clone()];
+    let mut description = job.description.clone();
+    if description.chars().count() < 400 && jobtech::has_remote_ad(id) {
+        if let Some(full) = jobtech::fetch_ad(&mut Api::new(), id).map(|ad| jobtech::ad_description(&ad)).filter(|t| !t.is_empty()) { description = full; }
+    }
+    crate::mail::draft_reply(&cfg.ai_model, &name, &job, &answers, &sender, &cfg.claude_path, &cv, &profile::prompt_text(&name), &description)
+}

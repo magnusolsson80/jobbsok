@@ -11,6 +11,10 @@ export struct JobItem {
     expired: bool,
 }
 
+export struct TodoRow { chip: string, title: string, text: string, job-id: string, soon: bool }
+export struct Bar { label: string, value: int }
+export struct JournalRow { title: string, sub: string, job-id: string, counts: bool, id: int }
+
 export struct AdBlock {
     kind: string,
     text: string,
@@ -50,6 +54,9 @@ export struct JobDetail {
     mail-thread: string,
     mail-checked: string,
     mail-can-reply: bool,
+    show-applied: bool,
+    applied-date: string,
+    applied-via: int,
 }
 
 component Chip inherits Rectangle {
@@ -115,6 +122,7 @@ export component MainWindow inherits Window {
     in property <bool> searching;
     in property <bool> ai-busy;
     in property <bool> mail-busy;
+    in property <bool> akassa-on;
     in-out property <string> doc-kind: "letter";
     in-out property <string> doc-text;
     in property <string> doc-warnings;
@@ -127,6 +135,9 @@ export component MainWindow inherits Window {
     callback refresh();
     callback open-settings();
     callback open-add-ad();
+    callback open-overview();
+    callback open-journal();
+    callback save-applied(string, string, int);
     callback start-search();
     callback cancel-search();
     callback assess-one(string);
@@ -161,6 +172,8 @@ export component MainWindow inherits Window {
                 Rectangle { height: 16px; }
                 if !root.searching : Button { text: "Uppdatera"; clicked => { root.start-search(); } }
                 if root.searching : Button { text: "Avbryt"; clicked => { root.cancel-search(); } }
+                Button { text: "Översikt"; clicked => { root.open-overview(); } }
+                if root.akassa-on : Button { text: "Sökjournal"; clicked => { root.open-journal(); } }
                 Button { text: "Lägg till annons"; clicked => { root.open-add-ad(); } }
                 Button { text: "Kolla svar"; enabled: !root.mail-busy && !root.searching; clicked => { root.check-all-mail(); } }
                 Button { text: "Inställningar"; clicked => { root.open-settings(); } }
@@ -268,6 +281,13 @@ export component MainWindow inherits Window {
                         }
                     }
                     if !root.detail.has-ai && root.detail.reason != "" : Text { text: root.detail.reason; wrap: word-wrap; color: Palette.foreground; }
+                    if root.detail.show-applied : HorizontalLayout {
+                        spacing: 10px; alignment: start;
+                        Text { text: "Ansökt"; vertical-alignment: center; color: Palette.foreground.with-alpha(0.7); }
+                        applied-date := LineEdit { width: 130px; text: root.detail.applied-date; placeholder-text: "ÅÅÅÅ-MM-DD"; accepted => { root.save-applied(root.detail.id, self.text, applied-via.current-index); } }
+                        applied-via := ComboBox { width: 230px; model: ["E-post", "Webben / ansökningsformulär", "Via Arbetsförmedlingen", "Brev", "Telefon", "Personligt besök", "Annat"]; current-index: root.detail.applied-via; selected => { root.save-applied(root.detail.id, applied-date.text, self.current-index); } }
+                        Button { text: "Spara"; clicked => { root.save-applied(root.detail.id, applied-date.text, applied-via.current-index); } }
+                    }
                     if root.detail.show-mail : Rectangle {
                         border-radius: 10px;
                         background: Palette.alternate-background;
@@ -393,6 +413,9 @@ export component SettingsWindow inherits Window {
     in-out property <bool> schedule-on;
     in-out property <int> schedule-hour;
     in-out property <bool> auto-mail-check;
+    in-out property <bool> akassa-mode;
+    in-out property <int> akassa-min;
+    in-out property <string> akassa-since;
     in property <string> schedule-note;
     // Sökord
     in-out property <string> terms;
@@ -433,6 +456,7 @@ export component SettingsWindow inherits Window {
             spacing: 6px; alignment: start;
             Chip { label: "Sök"; active: root.tab == "search"; clicked => { root.tab = "search"; } }
             Chip { label: "Sökord"; active: root.tab == "terms"; clicked => { root.tab = "terms"; } }
+            Chip { label: "A-kassa"; active: root.tab == "akassa"; clicked => { root.tab = "akassa"; } }
             Chip { label: "AI"; active: root.tab == "ai"; clicked => { root.tab = "ai"; } }
             Chip { label: "Material"; active: root.tab == "material"; clicked => { root.tab = "material"; } }
         }
@@ -477,6 +501,23 @@ export component SettingsWindow inherits Window {
                     Section { title: "Titeln ska innehålla något av"; hint: "Ett per rad. Sätt | före eller efter för att kräva ett helt ord, till exempel |sre|."; TextEdit { height: 170px; text <=> root.include-terms; } }
                     Section { title: "Titeln får inte innehålla"; hint: "Annonser med de här orden i titeln döljs."; TextEdit { height: 170px; text <=> root.exclude-terms; } }
                     HorizontalLayout { alignment: start; Button { text: "Återställ standardlistor"; clicked => { root.reset-terms(); } } }
+                }
+                if root.tab == "akassa" : VerticalLayout {
+                    spacing: 16px;
+                    Section {
+                        title: "A-kassa-läge";
+                        hint: "Slå på om du får a-kassa. Då får du en sökjournal per månad, ett mål för antal sökta jobb, påminnelse om aktivitetsrapporten (senast den 14:e) och möjlighet att samla underlag. Appen skickar aldrig något till Arbetsförmedlingen eller a-kassan: du rapporterar själv på deras sidor med BankID.";
+                        Toggle { label: "Jag får a-kassa"; checked <=> root.akassa-mode; }
+                        HorizontalLayout { spacing: 10px; SpinBox { minimum: 1; maximum: 40; value <=> root.akassa-min; } Text { text: "lägsta antal lämpliga jobb per månad (Arbetsförmedlingen anger 6 om din handlingsplan inte säger annat; det lägsta talet i planens intervall gäller)"; wrap: word-wrap; vertical-alignment: center; color: Palette.foreground; } }
+                        Field { label: "Inskriven hos Arbetsförmedlingen sedan (ÅÅÅÅ-MM-DD, valfritt)"; value <=> root.akassa-since; }
+                    }
+                    Section {
+                        title: "Det här gäller (Arbetsförmedlingen, december 2026)";
+                        Text { text: "• Sök aktivt lämpliga jobb: minst 6 per månad om din plan inte anger annat. Spontanansökningar och jobb som Arbetsförmedlingen anvisat räknas."; wrap: word-wrap; color: Palette.foreground; }
+                        Text { text: "• Lämna aktivitetsrapport mellan den 1:a och 14:e varje månad för föregående månad, med alla sökta jobb och andra aktiviteter (intervjuer, jobbmässor)."; wrap: word-wrap; color: Palette.foreground; }
+                        Text { text: "• Spara underlag minst tre månader (din ansökan eller ditt CV, svar från arbetsgivaren eller en skärmdump av bekräftelsen). Arbetsförmedlingen kontrollerar stickprov."; wrap: word-wrap; color: Palette.foreground; }
+                        Text { text: "• Kraven gäller från första dagen du skrivit in dig. Din egen handlingsplan på Mina sidor gäller alltid före den här sammanfattningen."; wrap: word-wrap; color: Palette.foreground; }
+                    }
                 }
                 if root.tab == "ai" : VerticalLayout {
                     spacing: 16px;
@@ -646,5 +687,253 @@ export component AddAdWindow inherits Window {
                 clicked => { root.add(root.link, root.ad-text, root.ad-title, root.ad-employer, root.ad-city, root.ad-deadline); }
             }
         }
+    }
+}
+
+component Bars inherits VerticalLayout {
+    in property <[Bar]> items;
+    in property <int> max-value: 1;
+    spacing: 6px;
+    for it in root.items : HorizontalLayout {
+        spacing: 10px;
+        Text { text: it.label; width: 92px; vertical-alignment: center; color: Palette.foreground.with-alpha(0.75); font-size: 12px; }
+        Rectangle {
+            height: 20px;
+            Rectangle { x: 0; width: max(2px, parent.width * it.value / max(1, root.max-value)); height: 20px; border-radius: 4px; background: Palette.accent-background; }
+        }
+        Text { text: it.value; width: 34px; horizontal-alignment: right; vertical-alignment: center; color: Palette.foreground; }
+    }
+}
+
+component Big inherits VerticalLayout {
+    in property <string> number;
+    in property <string> label;
+    horizontal-stretch: 1;
+    Text { text: root.number; font-size: 30px; font-weight: 800; color: Palette.foreground; }
+    Text { text: root.label; color: Palette.foreground.with-alpha(0.65); }
+}
+
+export component OverviewWindow inherits Window {
+    title: "Översikt";
+    icon: @image-url("../../../packaging/icons/jobbsok-256.png");
+    preferred-width: 760px;
+    preferred-height: 760px;
+    min-width: 520px;
+    min-height: 420px;
+    background: Palette.background;
+
+    in property <[TodoRow]> akassa-todo;
+    in property <[TodoRow]> todo;
+    in property <bool> has-stats;
+    in property <string> n-applied;
+    in property <string> n-responded;
+    in property <string> n-interviews;
+    in property <string> n-offers;
+    in property <[string]> stat-lines;
+    in property <[Bar]> funnel;
+    in property <[Bar]> weeks;
+    in property <int> weeks-max: 1;
+    in property <int> funnel-max: 1;
+    in property <[Bar]> pipeline;
+    in property <[string]> search-lines;
+
+    callback open-job(string);
+    callback open-journal();
+    callback close-window();
+
+    VerticalLayout {
+        padding: 16px; spacing: 12px;
+        ScrollView {
+            VerticalLayout {
+                spacing: 22px; alignment: start;
+                Section {
+                    title: "Att göra nu";
+                    if root.akassa-todo.length == 0 && root.todo.length == 0 : Text { text: "Inget att göra just nu. Inga svar att läsa, inga uppföljningar och inga ansökningar som stänger snart."; wrap: word-wrap; color: Palette.foreground.with-alpha(0.7); }
+                    for t in root.akassa-todo : Rectangle {
+                        border-radius: 8px; background: Palette.alternate-background; height: tr.preferred-height + 20px;
+                        tr := HorizontalLayout { padding: 10px; spacing: 10px;
+                            Text { text: t.chip; font-weight: 700; color: #b7791f; vertical-alignment: top; }
+                            Text { text: t.text; wrap: word-wrap; horizontal-stretch: 1; color: Palette.foreground; }
+                        }
+                        TouchArea { clicked => { root.open-journal(); } }
+                    }
+                    for t in root.todo : Rectangle {
+                        border-radius: 8px; background: Palette.alternate-background; height: tt.preferred-height + 20px;
+                        tt := VerticalLayout { padding: 10px; spacing: 2px;
+                            HorizontalLayout { spacing: 8px;
+                                Text { text: t.chip; font-weight: 700; color: t.soon ? #b7791f : #2f855a; }
+                                Text { text: t.title; font-weight: 700; wrap: word-wrap; horizontal-stretch: 1; color: Palette.foreground; }
+                            }
+                            Text { text: t.text; wrap: word-wrap; color: Palette.foreground.with-alpha(0.75); }
+                        }
+                        TouchArea { clicked => { root.open-job(t.job-id); } }
+                    }
+                }
+                if root.has-stats : Section {
+                    title: "Dina ansökningar";
+                    HorizontalLayout { spacing: 18px;
+                        Big { number: root.n-applied; label: "ansökningar"; }
+                        Big { number: root.n-responded; label: "svar"; }
+                        Big { number: root.n-interviews; label: "intervjuer"; }
+                        Big { number: root.n-offers; label: "erbjudanden"; }
+                    }
+                    for l in root.stat-lines : Text { text: l; wrap: word-wrap; color: Palette.foreground.with-alpha(0.75); }
+                    Text { text: "Ansökningsdatum är det du anger under Ansökt i annonsen, annars dagen Gmails bekräftelse kom om den är äldre än när du markerade Sökt, annars dagen du markerade Sökt."; wrap: word-wrap; font-size: 12px; color: Palette.foreground.with-alpha(0.6); }
+                }
+                if root.has-stats : Section {
+                    title: "Från ansökan till erbjudande"; hint: "Ett svar är en intervju, ett erbjudande, ett avslag eller ett riktigt mejlsvar. Automatiska bekräftelser räknas inte.";
+                    Bars { items: root.funnel; max-value: root.funnel-max; }
+                }
+                if root.has-stats : Section {
+                    title: "Ansökningar per vecka";
+                    Bars { items: root.weeks; max-value: root.weeks-max; }
+                }
+                if !root.has-stats : Section {
+                    title: "Dina ansökningar";
+                    Text { text: "Här dyker siffrorna upp när du markerat din första annons som Sökt: antal ansökningar, svarsfrekvens, tid till svar och en tratt till erbjudande."; wrap: word-wrap; color: Palette.foreground.with-alpha(0.7); }
+                }
+                Section {
+                    title: "Min lista just nu";
+                    HorizontalLayout { spacing: 8px; alignment: start;
+                        for p in root.pipeline : Rectangle { height: 28px; border-radius: 14px; border-width: 1px; border-color: Palette.foreground.with-alpha(0.4);
+                            HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: p.label + "  " + p.value; vertical-alignment: center; font-size: 13px; color: Palette.foreground; } } }
+                    }
+                }
+                Section {
+                    title: "Sökningen";
+                    for l in root.search-lines : Text { text: l; wrap: word-wrap; color: Palette.foreground.with-alpha(0.75); }
+                }
+            }
+        }
+        HorizontalLayout { alignment: end; Button { text: "Stäng"; primary: true; clicked => { root.close-window(); } } }
+    }
+}
+
+export component JournalWindow inherits Window {
+    title: "Sökjournal";
+    icon: @image-url("../../../packaging/icons/jobbsok-256.png");
+    preferred-width: 760px;
+    preferred-height: 800px;
+    min-width: 520px;
+    min-height: 480px;
+    background: Palette.background;
+
+    in property <string> month-label;
+    in property <bool> can-next;
+    in property <string> goal-line;
+    in property <float> progress;
+    in property <string> pace;
+    in-out property <bool> reported;
+    in property <string> report-title;
+    in property <string> report-hint;
+    in property <[JournalRow]> apps;
+    in property <[JournalRow]> acts;
+    in property <string> message;
+
+    callback prev();
+    callback next();
+    callback toggle-reported(bool);
+    callback open-job(string);
+    callback delete-activity(int);
+    callback add-activity();
+    callback copy-text();
+    callback export-csv();
+    callback export-docx();
+    callback export-zip();
+    callback close-window();
+
+    VerticalLayout {
+        padding: 16px; spacing: 12px;
+        HorizontalLayout { spacing: 10px;
+            Button { text: "‹"; clicked => { root.prev(); } }
+            Text { text: root.month-label; font-size: 20px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 1; color: Palette.foreground; }
+            Button { text: "›"; enabled: root.can-next; clicked => { root.next(); } }
+        }
+        ScrollView {
+            VerticalLayout {
+                spacing: 20px; alignment: start;
+                Section {
+                    title: "Månadens mål"; hint: "Spontanansökningar och jobb som Arbetsförmedlingen anvisat räknas. Intervjuer och mässor är aktiviteter, men inte sökta jobb.";
+                    Rectangle { height: 10px; border-radius: 5px; background: Palette.foreground.with-alpha(0.15);
+                        Rectangle { x: 0; width: parent.width * root.progress; height: 10px; border-radius: 5px; background: root.progress >= 1.0 ? #2f855a : Palette.accent-background; } }
+                    Text { text: root.goal-line; font-weight: 700; color: Palette.foreground; }
+                    if root.pace != "" : Text { text: root.pace; wrap: word-wrap; color: Palette.foreground.with-alpha(0.75); }
+                }
+                Section {
+                    title: "Aktivitetsrapport"; hint: "Lämnas på arbetsformedlingen.se mellan den 1:a och 14:e för föregående månad. Appen skickar inget. Kopiera texten nedan och kontrollera i Mina sidor att rapporten kom in.";
+                    HorizontalLayout { spacing: 10px;
+                        Switch { checked <=> root.reported; toggled => { root.toggle-reported(self.checked); } }
+                        VerticalLayout { Text { text: root.report-title; wrap: word-wrap; color: Palette.foreground; } Text { text: root.report-hint; wrap: word-wrap; font-size: 12px; color: Palette.foreground.with-alpha(0.65); } }
+                    }
+                }
+                Section {
+                    title: "Sökta jobb (" + root.apps.length + ")";
+                    if root.apps.length == 0 : Text { text: "Inga ansökningar den här månaden. Markera en annons som Sökt, och ange dag och sätt under Ansökt i annonsen."; wrap: word-wrap; color: Palette.foreground.with-alpha(0.7); }
+                    for a in root.apps : Rectangle { border-radius: 8px; background: Palette.alternate-background; height: ar.preferred-height + 16px;
+                        ar := VerticalLayout { padding: 8px; Text { text: a.title; font-weight: 700; wrap: word-wrap; color: Palette.foreground; } Text { text: a.sub; wrap: word-wrap; font-size: 12px; color: Palette.foreground.with-alpha(0.7); } }
+                        TouchArea { clicked => { root.open-job(a.job-id); } } }
+                }
+                Section {
+                    title: "Spontanansökningar och andra aktiviteter"; hint: "Spontanansökningar och anvisade jobb som inte finns som annons här, samt intervjuer, jobbmässor och annat du gjort för att få jobb.";
+                    for a in root.acts : Rectangle { border-radius: 8px; background: Palette.alternate-background; height: cr.preferred-height + 16px;
+                        cr := HorizontalLayout { padding: 8px; spacing: 8px;
+                            VerticalLayout { horizontal-stretch: 1;
+                                Text { text: a.title + (a.counts ? "  · räknas som sökt jobb" : ""); font-weight: 700; wrap: word-wrap; color: Palette.foreground; }
+                                Text { text: a.sub; wrap: word-wrap; font-size: 12px; color: Palette.foreground.with-alpha(0.7); } }
+                            Button { text: "Ta bort"; clicked => { root.delete-activity(a.id); } }
+                        } }
+                    HorizontalLayout { alignment: start; Button { text: "Lägg till aktivitet…"; clicked => { root.add-activity(); } } }
+                }
+                Section {
+                    title: "Exportera"; hint: "Underlaget (annons, ansökan, brev, CV och svar per jobb) visar att du sökt om Arbetsförmedlingen kontrollerar. Spara det minst tre månader.";
+                    HorizontalLayout { spacing: 8px; alignment: start;
+                        Button { text: "Kopiera text till rapporten"; primary: true; clicked => { root.copy-text(); } }
+                        Button { text: "CSV"; clicked => { root.export-csv(); } }
+                        Button { text: "Word"; clicked => { root.export-docx(); } }
+                        Button { text: "Underlag (zip)"; clicked => { root.export-zip(); } }
+                    }
+                }
+            }
+        }
+        HorizontalLayout { spacing: 10px; Text { text: root.message; vertical-alignment: center; wrap: word-wrap; color: Palette.foreground.with-alpha(0.75); horizontal-stretch: 1; } Button { text: "Stäng"; primary: true; clicked => { root.close-window(); } } }
+    }
+}
+
+export component ActivityWindow inherits Window {
+    title: "Lägg till aktivitet";
+    icon: @image-url("../../../packaging/icons/jobbsok-256.png");
+    preferred-width: 560px;
+    preferred-height: 560px;
+    min-width: 440px;
+    min-height: 460px;
+    background: Palette.background;
+
+    in property <[string]> kinds;
+    in property <[string]> channels;
+    in-out property <int> kind-index;
+    in-out property <string> date;
+    in-out property <string> who;
+    in-out property <string> what;
+    in-out property <int> channel-index;
+    in-out property <string> note;
+    in property <string> error;
+
+    callback save();
+    callback cancel();
+
+    VerticalLayout {
+        padding: 16px; spacing: 12px;
+        Text { text: "Spontanansökningar och anvisade jobb räknas som sökta jobb. Intervjuer, mässor och annat är aktiviteter som också ska med i rapporten."; wrap: word-wrap; font-size: 12px; color: Palette.foreground.with-alpha(0.7); }
+        Text { text: "Typ"; font-size: 12px; color: Palette.foreground.with-alpha(0.7); }
+        ComboBox { model: root.kinds; current-index <=> root.kind-index; }
+        Field { label: "Datum (ÅÅÅÅ-MM-DD)"; value <=> root.date; }
+        Field { label: "Arbetsgivare eller kontakt"; value <=> root.who; }
+        Field { label: "Tjänst eller vad du gjorde"; value <=> root.what; }
+        Text { text: "Hur"; font-size: 12px; color: Palette.foreground.with-alpha(0.7); }
+        ComboBox { model: root.channels; current-index <=> root.channel-index; }
+        Field { label: "Anteckning (valfritt)"; value <=> root.note; }
+        if root.error != "" : Text { text: root.error; wrap: word-wrap; color: #c05050; }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout { spacing: 10px; alignment: end; Button { text: "Avbryt"; clicked => { root.cancel(); } } Button { text: "Lägg till"; primary: true; clicked => { root.save(); } } }
     }
 }

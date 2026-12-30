@@ -31,7 +31,11 @@ with Kopiera and Öppna som mejl (nothing is sent), career pages for watched com
 Lever, detected from the link in a watch-list entry "Name | link"; own-domain Teamtailor is probed), formatted ad text (headings,
 bullets, paragraphs, stored as light markup and shown in the detail view), and manually added ads (Lägg till annons: a link whose
 text is fetched, or pasted text; Claude reads out title, employer, place and deadline when you leave them empty; the same ad
-is added once), and a Settings window (Sök, Sökord, AI, Material: places, coverage, watched companies, automation,
+is added once), the A-kassa mode (a settings page; a Sökjournal window per month with the goal and pace, the activity-report deadline and a
+"sent" switch, other activities (spontaneous applications and assigned jobs count as applications; interviews, fairs and courses are
+listed), and exports: text to paste into the activity report, CSV, Word and a zip of evidence per application; the day and channel
+of an application are set in the ad under Ansökt; the report deadline and goal also appear in the morning notification),
+the Översikt window (what needs doing now, numbers, funnel, weekly chart, Min lista and search status), and a Settings window (Sök, Sökord, AI, Material: places, coverage, watched companies, automation,
 search-term lists with |whole-word| markers, model and Claude path with a status check, CV and letter import from .docx/.txt,
 your goal text, candidate profile with validation, answers to employer questions, sender details). Saving is lossless:
 unknown keys in `config.json` are kept, and Save without changes leaves config, rules and profile identical.
@@ -54,11 +58,14 @@ real public feeds (Workday is untested live); the whole career-page pipeline giv
 text as Python for a six-company watch list; manual ads are identical on 40 real texts; a real search stores formatted text for
 all 165 ads, identical to the Python database. A real Teamtailor page was fetched and read out by Claude, and added.
 
+Verified against the Python app on a copy of real data with added activities: journal text, CSV (with `;` and quotes in the data),
+pace text, report status, to-do lines, journal Word XML and all 42 files in the evidence zip are identical for four month/date
+scenarios; the overview figures (applications, answers, median, weeks, to-do items, pipeline) are identical at three dates.
+
 Verified: the generated .docx files open in LibreOffice (A4, two-page CV) and match the Python output byte for byte; real application
 and follow-up mails were drafted with `claude -p`.
 
-Not yet ported: the A-kassa mode (settings page, Sökjournal and its .docx, to-do lines in the notification), Översikt statistics,
-backup (settings, weekly copy, restore), and a visual profile editor.
+Not yet ported: backup (settings, weekly copy, restore) and a visual profile editor. Everything else the Python app does is ported.
 Constraints carried over: the app never sends anything; Gmail is read-only; no API key, only `claude -p`.
 
 ## Packaging

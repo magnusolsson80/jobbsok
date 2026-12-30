@@ -60,6 +60,8 @@ pub struct JobRow {
     pub cv: Option<Value>,
     pub apply: Option<Value>,
     pub apply_mail: Option<Value>,
+    pub applied_at: String,
+    pub applied_via: String,
     pub stage_at: String,
     pub remind_after: String,
     pub mail: Option<Value>,
@@ -129,6 +131,8 @@ impl Store {
             cv: serde_json::from_str(&text(r, "cv_json")).ok(),
             apply: serde_json::from_str(&text(r, "apply_json")).ok(),
             apply_mail: serde_json::from_str(&text(r, "apply_mail")).ok(),
+            applied_at: text(r, "applied_at"),
+            applied_via: text(r, "applied_via"),
             stage_at: text(r, "stage_at"),
             remind_after: text(r, "remind_after"),
             mail_checked_at: text(r, "mail_checked_at"),
@@ -253,6 +257,7 @@ impl Store {
             filtered: one("SELECT COUNT(*) FROM jobs WHERE last_run=? AND user_state='' AND filtered_reason!=''", &[&latest]),
             hidden: one("SELECT COUNT(*) FROM jobs WHERE user_state='dold'", &[]),
             mine: one(&format!("SELECT COUNT(*) FROM jobs WHERE user_state IN ({marks})"), &stage_args),
+            watched: one("SELECT COUNT(*) FROM jobs WHERE (last_run=? OR manual=1) AND user_state='' AND filtered_reason='' AND watched!=''", &[&latest]),
         })
     }
 
@@ -354,6 +359,37 @@ impl Store {
         Ok(j.id.clone())
     }
 
+    /// Day and way of an application (for the search journal). An empty date means the day Sökt was marked.
+    pub fn set_applied(&self, id: &str, applied_at: &str, via: &str) -> rusqlite::Result<()> {
+        self.db.lock().unwrap().execute("UPDATE jobs SET applied_at=?, applied_via=? WHERE id=?", params![applied_at, via, id]).map(|_| ())
+    }
+
+    pub fn stage_events(&self) -> Vec<StageEvent> {
+        let db = self.db.lock().unwrap();
+        let Ok(mut st) = db.prepare("SELECT job_id, stage, at FROM stage_events ORDER BY id") else { return vec![] };
+        st.query_map([], |r| Ok(StageEvent { job_id: r.get::<_, Option<String>>(0)?.unwrap_or_default(), stage: r.get::<_, Option<String>>(1)?.unwrap_or_default(), at: r.get::<_, Option<String>>(2)?.unwrap_or_default() }))
+            .map(|it| it.filter_map(Result::ok).collect()).unwrap_or_default()
+    }
+
+    // ---- other activities (spontaneous applications, interviews, job fairs ...)
+    pub fn add_activity(&self, date: &str, kind: &str, counts: bool, who: &str, what: &str, how: &str, note: &str) -> rusqlite::Result<i64> {
+        let db = self.db.lock().unwrap();
+        db.execute("INSERT INTO activities(date,kind,counts,who,what,how,note) VALUES (?,?,?,?,?,?,?)", params![date, kind, counts as i64, who, what, how, note])?;
+        Ok(db.last_insert_rowid())
+    }
+
+    pub fn list_activities(&self) -> Vec<Activity> {
+        let db = self.db.lock().unwrap();
+        let Ok(mut st) = db.prepare("SELECT id, date, kind, counts, who, what, how, note FROM activities ORDER BY date, id") else { return vec![] };
+        let s = |r: &Row, i: usize| r.get::<_, Option<String>>(i).ok().flatten().unwrap_or_default();
+        st.query_map([], |r| Ok(Activity { id: r.get(0)?, date: s(r, 1), kind: s(r, 2), counts: r.get::<_, Option<i64>>(3)?.unwrap_or(0) != 0, who: s(r, 4), what: s(r, 5), how: s(r, 6), note: s(r, 7) }))
+            .map(|it| it.filter_map(Result::ok).collect()).unwrap_or_default()
+    }
+
+    pub fn delete_activity(&self, id: i64) -> rusqlite::Result<()> {
+        self.db.lock().unwrap().execute("DELETE FROM activities WHERE id=?", [id]).map(|_| ())
+    }
+
     pub fn save_apply_mail(&self, id: &str, mail: &Value) -> rusqlite::Result<()> {
         self.db.lock().unwrap().execute("UPDATE jobs SET apply_mail=? WHERE id=?", params![mail.to_string(), id]).map(|_| ())
     }
@@ -391,8 +427,14 @@ impl Store {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct StageEvent { pub job_id: String, pub stage: String, pub at: String }
+
+#[derive(Debug, Clone)]
+pub struct Activity { pub id: i64, pub date: String, pub kind: String, pub counts: bool, pub who: String, pub what: String, pub how: String, pub note: String }
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Counts { pub inbox: i64, pub new: i64, pub filtered: i64, pub hidden: i64, pub mine: i64 }
+pub struct Counts { pub inbox: i64, pub new: i64, pub filtered: i64, pub hidden: i64, pub mine: i64, pub watched: i64 }
 
 fn ai_score(ai_json: &str) -> Option<i64> {
     let v: Value = serde_json::from_str(ai_json).ok()?;

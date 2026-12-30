@@ -62,7 +62,10 @@ pub fn reminder_lines(store: &Store, cfg: &Config) -> Vec<String> {
     let today = chrono::Local::now().date_naive();
     let jobs = store.list_jobs("lista", "", "").unwrap_or_default();
     let due = reminders::due_reminders(&jobs, cfg.follow_up_days, cfg.remind_deadlines, today);
-    reminders::summary_lines(&due, today)
+    // a-kassa lines (the activity report, the month's goal) come first, like in the Python app
+    let mut lines: Vec<String> = crate::akassa::todo_lines(store, cfg, Some(today)).into_iter().map(|t| t.text).collect();
+    lines.extend(reminders::summary_lines(&due, today));
+    lines
 }
 
 /// Runs the whole daily job. Only one runs at a time (a lock file); a second one returns at once.

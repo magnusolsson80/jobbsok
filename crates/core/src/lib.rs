@@ -1,4 +1,5 @@
 //! Jobbsök core: storage, settings and the job pipeline. No UI code lives here.
+pub mod akassa;
 pub mod assess;
 pub mod assess_pick;
 pub mod background;
@@ -17,8 +18,10 @@ pub mod rules;
 pub mod reminders;
 pub mod runner;
 pub mod schedule;
+pub mod stats;
 pub mod settings;
 pub mod tailor;
+pub mod overview;
 pub mod paths;
 pub mod prep;
 pub mod profile;

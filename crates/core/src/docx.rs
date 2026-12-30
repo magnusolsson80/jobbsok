@@ -183,6 +183,42 @@ pub fn write_cv_docx(path: &Path, cv: &Value, sender: &[String]) -> std::io::Res
     package(path, &styles, &cv_xml(cv, sender), &title, if name.is_empty() { "Jobbsök" } else { name })
 }
 
+// ---------------------------------------------------------------- search journal (table)
+
+fn cell(text: &str, width: i64, bold: bool, shade: Option<&str>) -> String {
+    let shd = shade.map(|c| format!("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"{c}\"/>")).unwrap_or_default();
+    format!("<w:tc><w:tcPr><w:tcW w:w=\"{width}\" w:type=\"dxa\"/>{shd}</w:tcPr><w:p><w:pPr><w:spacing w:before=\"40\" w:after=\"40\"/></w:pPr>{}</w:p></w:tc>", r(text, bold, Some(18), None, false))
+}
+
+fn table(header: &[&str], rows: &[Vec<String>], widths: &[i64]) -> String {
+    let border: String = ["top", "left", "bottom", "right", "insideH", "insideV"].iter().map(|side| format!("<w:{side} w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BBBBBB\"/>")).collect();
+    let grid: String = widths.iter().map(|w| format!("<w:gridCol w:w=\"{w}\"/>")).collect();
+    let head: String = format!("<w:tr><w:trPr><w:tblHeader/></w:trPr>{}</w:tr>", header.iter().zip(widths).map(|(h, w)| cell(h, *w, true, Some("E6EEF1"))).collect::<String>());
+    let body: String = rows.iter().map(|row| format!("<w:tr>{}</w:tr>", row.iter().zip(widths).map(|(c, w)| cell(c, *w, false, None)).collect::<String>())).collect();
+    format!("<w:tbl><w:tblPr><w:tblW w:w=\"{}\" w:type=\"dxa\"/><w:tblBorders>{border}</w:tblBorders><w:tblLayout w:type=\"fixed\"/></w:tblPr><w:tblGrid>{grid}</w:tblGrid>{head}{body}</w:tbl>", widths.iter().sum::<i64>())
+}
+
+pub fn journal_xml(label: &str, total: usize, minimum: usize, rows: &[Vec<String>], other: &[Vec<String>], sender: &[String]) -> String {
+    let sender: Vec<&str> = sender.iter().map(|x| x.trim()).filter(|x| !x.is_empty()).collect();
+    let mut paras: Vec<String> = vec![p(&r(&format!("Sökjournal – {label}"), true, Some(32), None, false), P { after: 60, ..Default::default() })];
+    if !sender.is_empty() { paras.push(p(&r(&sender.join("   |   "), false, Some(19), Some("555555"), false), P { after: 120, ..Default::default() })); }
+    paras.push(p(&format!("{}{}", r(&format!("Sökta jobb: {total}"), true, None, None, false), r(&format!("   (lägsta antal enligt handlingsplanen: {minimum})"), false, None, Some("555555"), false)), P { after: 160, ..Default::default() }));
+    paras.push(heading("Sökta jobb"));
+    let first5: Vec<Vec<String>> = rows.iter().map(|x| x.iter().take(5).cloned().collect()).collect();
+    let none5 = vec![vec![String::new(), "(inga)".into(), String::new(), String::new(), String::new()]];
+    paras.push(table(&["Datum", "Arbetsgivare", "Tjänst", "Hur", "Referens"], if first5.is_empty() { &none5 } else { &first5 }, &[1100, 2300, 3000, 1900, 1338]));
+    paras.push(heading("Andra aktiviteter"));
+    let none4 = vec![vec![String::new(), "(inga)".into(), String::new(), String::new()]];
+    paras.push(table(&["Datum", "Aktivitet", "Med vem / var", "Anteckning"], if other.is_empty() { &none4 } else { other }, &[1100, 3000, 2600, 2938]));
+    doc(&paras.concat(), 1134, 567)
+}
+
+/// Writes the search journal as an A4 document with two tables.
+pub fn write_journal_docx(path: &Path, label: &str, total: usize, minimum: usize, rows: &[Vec<String>], other: &[Vec<String>], sender: &[String]) -> std::io::Result<()> {
+    let styles = STYLES.replace("w:after=\"200\" w:line=\"276\"", "w:after=\"60\" w:line=\"247\"");
+    package(path, &styles, &journal_xml(label, total, minimum, rows, other, sender), &format!("Sökjournal – {label}"), sender.iter().map(|s| s.trim()).find(|s| !s.is_empty()).unwrap_or("Jobbsök"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

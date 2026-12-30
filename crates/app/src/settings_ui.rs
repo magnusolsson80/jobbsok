@@ -31,6 +31,9 @@ fn fill(w: &SettingsWindow) {
     w.set_schedule_on(schedule::is_enabled());
     w.set_schedule_hour(cfg.schedule_hour as i32);
     w.set_auto_mail_check(cfg.auto_mail_check);
+    w.set_akassa_mode(cfg.akassa_mode);
+    w.set_akassa_min(cfg.akassa_min_jobs.max(1) as i32);
+    w.set_akassa_since(cfg.akassa_registered_since.as_str().into());
     w.set_terms(rules.search_terms.join("\n").into());
     w.set_include_terms(settings::to_display(&rules.include_title_terms).into());
     w.set_exclude_terms(settings::to_display(&rules.exclude_terms).into());
@@ -72,6 +75,10 @@ fn save(w: &SettingsWindow, store: &Store) -> Result<(), String> {
     cfg.follow_up_days = w.get_follow_up_days() as i64;
     cfg.remind_deadlines = w.get_remind_deadlines();
     cfg.auto_mail_check = w.get_auto_mail_check();
+    cfg.akassa_mode = w.get_akassa_mode();
+    cfg.akassa_min_jobs = w.get_akassa_min() as i64;
+    let since = w.get_akassa_since().trim().to_string();
+    cfg.akassa_registered_since = if regex::Regex::new(r"^\d{4}-\d{2}-\d{2}$").unwrap().is_match(&since) { since } else { String::new() };
     let (want_on, hour) = (w.get_schedule_on(), w.get_schedule_hour() as i64);
     let (was_on, old_hour) = (schedule::is_enabled(), cfg.schedule_hour);
     cfg.schedule_hour = hour;

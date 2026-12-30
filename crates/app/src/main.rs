@@ -9,6 +9,8 @@ use std::sync::Arc;
 slint::include_modules!();
 
 mod add_ui;
+mod journal_ui;
+mod overview_ui;
 mod reply_ui;
 mod settings_ui;
 
@@ -45,14 +47,18 @@ fn stage_name(stage: &str) -> &'static str { stage_label(stage) }
 
 fn mail_field(j: &JobRow, key: &str) -> SharedString { j.mail.as_ref().and_then(|m| m[key].as_str()).unwrap_or("").into() }
 
-fn detail(j: &JobRow) -> JobDetail {
+fn detail(j: &JobRow, first_applied: &str) -> JobDetail {
     let kind = j.mail.as_ref().and_then(|m| m["kind"].as_str()).unwrap_or("");
     let suggested = j.mail.as_ref().and_then(|m| m["suggested_stage"].as_str()).unwrap_or("");
     let ai_summary = j.ai.as_ref().map(|a| {
         let g = |k: &str| a[k].as_str().unwrap_or("").to_string();
         format!("{} · {} · {} · spärr: {} · {}/100", g("category"), g("match"), g("source_quality"), g("blocker"), j.score)
     }).unwrap_or_default();
+    let via = if j.applied_via.is_empty() { jobbsok_core::akassa::default_channel(j) } else { j.applied_via.as_str() };
     JobDetail {
+        show_applied: jobbsok_core::stats::APPLIED.contains(&j.user_state.as_str()),
+        applied_date: if j.applied_at.is_empty() { first_applied.into() } else { j.applied_at.as_str().into() },
+        applied_via: jobbsok_core::akassa::CHANNELS.iter().position(|c| *c == via).unwrap_or(0) as i32,
         show_mail: matches!(j.user_state.as_str(), "sökt" | "intervju") || j.mail.is_some(),
         has_mail: j.mail.is_some(),
         mail_kind: { let mut c = kind.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default().into() },
@@ -100,6 +106,7 @@ fn reload(win: &MainWindow, store: &Store) {
         win.set_hidden_count(c.hidden as i32);
         win.set_filtered_count(c.filtered as i32);
     }
+    win.set_akassa_on(config::load().akassa_mode);
     win.set_status_text(format!("{} annonser", rows.len()).into());
     win.set_jobs(ModelRc::from(Rc::new(VecModel::from(rows.iter().map(item).collect::<Vec<_>>()))));
     let selected = win.get_selected().to_string();
@@ -121,7 +128,8 @@ fn reload(win: &MainWindow, store: &Store) {
             win.set_ad_blocks(ModelRc::from(Rc::new(VecModel::from(blocks))));
             win.set_doc_text(text.into());
             win.set_doc_warnings(warnings.into());
-            win.set_detail(detail(&j));
+            let first = store.stage_events().into_iter().find(|e| e.job_id == j.id && jobbsok_core::stats::APPLIED.contains(&e.stage.as_str())).map(|e| e.at.chars().take(10).collect::<String>()).unwrap_or_default();
+            win.set_detail(detail(&j, &first));
             win.set_has_detail(true);
         }
         None => { win.set_has_detail(false); }
@@ -371,6 +379,19 @@ fn main() -> Result<(), slint::PlatformError> {
             _ => {}
         }
     } });
+    win.on_open_overview({ let w = win.as_weak(); let s = store.clone(); move || { overview_ui::open(w.clone(), s.clone()); } });
+    win.on_open_journal({ let w = win.as_weak(); let s = store.clone(); move || { journal_ui::open(w.clone(), s.clone()); } });
+    win.on_save_applied({ let w = win.as_weak(); let s = store.clone(); move |id, date, via| {
+        let date = date.trim().to_string();
+        if !date.is_empty() && !regex::Regex::new(r"^\d{4}-\d{2}-\d{2}$").unwrap().is_match(&date) {
+            if let Some(w) = w.upgrade() { w.set_search_status("Datum skrivs ÅÅÅÅ-MM-DD.".into()); }
+            return;
+        }
+        let first = s.stage_events().into_iter().find(|e| e.job_id == id.as_str() && jobbsok_core::stats::APPLIED.contains(&e.stage.as_str())).map(|e| e.at.chars().take(10).collect::<String>()).unwrap_or_default();
+        let channel = jobbsok_core::akassa::CHANNELS.get(via.max(0) as usize).copied().unwrap_or("Annat");
+        let _ = s.set_applied(&id, if date == first { "" } else { &date }, channel);
+        if let Some(w) = w.upgrade() { w.set_search_status(if config::load().akassa_mode { "Sparat. Ligger i sökjournalen." } else { "Sparat." }.into()); }
+    } });
     win.on_open_add_ad({ let w = win.as_weak(); let s = store.clone(); move || { add_ui::open(w.clone(), s.clone()); } });
     win.on_open_settings({ let w = win.as_weak(); let s = store.clone(); move || { settings_ui::open(w.clone(), s.clone()); } });
     win.on_check_mail({ let w = win.as_weak(); let s = store.clone(); move |id| { if let Some(w) = w.upgrade() { start_mail(&w, s.clone(), Some(vec![id.to_string()])); } } });
@@ -385,6 +406,8 @@ fn main() -> Result<(), slint::PlatformError> {
     win.on_open_url(|u| open_url(&u));
     win.on_save_notes({ let s = store.clone(); move |id, t| { let _ = s.set_notes(&id, &t); } });
 
+    if std::env::var_os("JOBSOK_OPEN_OVERVIEW").is_some() { overview_ui::open(win.as_weak(), store.clone()); }
+    if std::env::var_os("JOBSOK_OPEN_JOURNAL").is_some() { journal_ui::open(win.as_weak(), store.clone()); }
     if std::env::var_os("JOBSOK_OPEN_ADD").is_some() { add_ui::open(win.as_weak(), store.clone()); }
     if std::env::var_os("JOBSOK_OPEN_SETTINGS").is_some() { settings_ui::open(win.as_weak(), store.clone()); }
     // Developer aid: JOBSOK_SNAPSHOT=file.ppm saves the first frame and exits.

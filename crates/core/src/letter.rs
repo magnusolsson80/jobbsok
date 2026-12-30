@@ -5,18 +5,19 @@ use std::collections::HashSet;
 use crate::claude::{self, AiError};
 use crate::store::JobRow;
 
-const PRIVATE_WORDS: [&str; 15] = ["gift ", "fru", "dotter", "söner", "sonen", "familj", "barn", "bor ", "bor,", "privat", "lund",
-    "pendl", "utland", "bekant", "hustru"];
-const PRIVATE_WORDS_MORE: [&str; 2] = ["make ", "fritid"];
+/// Words that mark a paragraph of a sample letter as private (family, home life). Paragraphs with them are not used as a style reference.
+/// People add their own words (a place name, a name) in Settings; they are kept in `private_words` in the config file.
+const PRIVATE_WORDS: [&str; 14] = ["gift ", "fru", "dotter", "söner", "sonen", "familj", "barn", "bor ", "bor,", "privat", "pendl", "hustru", "make ", "fritid"];
 const STYLE_FALLBACK: &str = "Tonen är personlig, rak och konkret, i jag-form, utan klichéer. Brevet börjar med vad som driver dig \
 (att göra det manuella och krångliga stabilt, automatiserat och förutsägbart), kopplar sedan till rollen och avslutar kort.";
 const SV_WORDS: [&str; 18] = ["och", "att", "som", "för", "med", "det", "på", "vi", "du", "är", "en", "av", "till", "har", "inom", "dig", "oss", "kan"];
 const EN_WORDS: [&str; 18] = ["the", "and", "to", "of", "for", "with", "you", "we", "our", "is", "are", "in", "will", "be", "your", "as", "on", "have"];
 
 /// Drops paragraphs with private details before the sample is used as a style reference.
-pub fn sanitize_sample(sample: &str) -> String {
+pub fn sanitize_sample(sample: &str, extra: &[String]) -> String {
+    let extra: Vec<String> = extra.iter().map(|w| w.trim().to_lowercase()).filter(|w| !w.is_empty()).collect();
     sample.split('\n').filter(|p| !p.trim().is_empty())
-        .filter(|p| { let l = p.to_lowercase(); !PRIVATE_WORDS.iter().chain(PRIVATE_WORDS_MORE.iter()).any(|w| l.contains(w)) })
+        .filter(|p| { let l = p.to_lowercase(); !PRIVATE_WORDS.iter().any(|w| l.contains(w)) && !extra.iter().any(|w| l.contains(w.as_str())) })
         .collect::<Vec<_>>().join("\n\n")
 }
 
@@ -85,9 +86,9 @@ pub fn build_prompt(name: &str, cv: &str, sample: &str, job: &JobRow, descriptio
 }
 
 /// Writes the letter in the ad's language (or the given "sv"/"en").
-pub fn write_letter(model: &str, name: &str, cv: &str, sample: &str, job: &JobRow, description: &str, configured: &str, lang: Option<&str>) -> Result<String, AiError> {
+pub fn write_letter(model: &str, name: &str, cv: &str, sample: &str, job: &JobRow, description: &str, configured: &str, lang: Option<&str>, private_words: &[String]) -> Result<String, AiError> {
     let lang = lang.unwrap_or_else(|| detect_language(if description.is_empty() { &job.title } else { description }));
-    let safe = if !sample.is_empty() && lang == "sv" { sanitize_sample(sample) } else { String::new() };
+    let safe = if !sample.is_empty() && lang == "sv" { sanitize_sample(sample, private_words) } else { String::new() };
     let ask = |sample_text: &str| -> Result<String, AiError> {
         let data = claude::run(&build_prompt(name, cv, sample_text, job, description, lang), model, None, 240, configured, false)?;
         let text = data["result"].as_str().unwrap_or("").trim().to_string();
@@ -112,8 +113,9 @@ mod tests {
 
     #[test]
     fn private_paragraphs_are_removed_from_the_sample() {
-        let s = sanitize_sample("Jag älskar automation.\nMin familj bor i Lund.\nDrift är kul.");
-        assert!(s.contains("automation") && s.contains("Drift") && !s.contains("familj"));
+        let s = sanitize_sample("Jag älskar automation.\nMin familj bor i Lund.\nDrift är kul.\nVi åker till Sälen.", &["sälen".into()]);
+        assert!(s.contains("automation") && s.contains("Drift") && !s.contains("familj") && !s.contains("Sälen"), "{s}");
+        assert!(sanitize_sample("Vi åker till Sälen.\nDrift är kul.", &[]).contains("Sälen"), "only the generic words apply without extra words");
     }
 
     #[test]

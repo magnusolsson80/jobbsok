@@ -53,6 +53,7 @@ fn fill(w: &SettingsWindow) {
     w.set_sender_phone(cfg.sender_phone.as_str().into());
     w.set_sender_email(cfg.sender_email.as_str().into());
     w.set_include_date(cfg.letter_include_date);
+    w.set_private_words(cfg.private_words.join(", ").into());
     w.set_backup_dir(cfg.backup_dir.as_str().into());
     w.set_backup_auto(cfg.auto_backup);
     w.set_backup_last(backup::last_backup_text(&cfg).into());
@@ -98,6 +99,7 @@ fn save(w: &SettingsWindow, store: &Store) -> Result<(), String> {
     cfg.sender_phone = w.get_sender_phone().trim().into();
     cfg.sender_email = w.get_sender_email().trim().into();
     cfg.letter_include_date = w.get_include_date();
+    cfg.private_words = settings::split_list(&w.get_private_words());
     cfg.backup_dir = w.get_backup_dir().trim().into();
     cfg.auto_backup = w.get_backup_auto();
     config::save(&cfg).map_err(|e| format!("Kunde inte spara inställningarna: {e}"))?;

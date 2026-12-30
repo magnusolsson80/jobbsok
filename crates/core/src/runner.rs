@@ -71,7 +71,7 @@ pub fn generate_doc(store: &Store, cfg: &Config, id: &str, doc: Doc, instruction
     match doc {
         Doc::Letter => {
             let sample = profile::read_text(&crate::paths::config_dir().join("brevmall.txt"));
-            let text = crate::letter::write_letter(&cfg.ai_model, &name, &cv, &sample, &job, &description, &cfg.claude_path, None)?;
+            let text = crate::letter::write_letter(&cfg.ai_model, &name, &cv, &sample, &job, &description, &cfg.claude_path, None, &cfg.private_words)?;
             store.set_letter(id, &text).map_err(save)?;
             Ok(text)
         }

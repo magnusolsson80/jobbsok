@@ -445,6 +445,7 @@ export component SettingsWindow inherits Window {
     in-out property <string> sender-phone;
     in-out property <string> sender-email;
     in-out property <bool> include-date;
+    in-out property <string> private-words;
     in-out property <string> backup-dir;
     in-out property <bool> backup-auto;
     in property <string> backup-last;
@@ -550,6 +551,11 @@ export component SettingsWindow inherits Window {
                         title: "Underlag för brev och bedömning"; hint: "CV:t och brevet sparas bara på din dator. De skickas till Claude först när du ber om ett utkast.";
                         HorizontalLayout { spacing: 10px; Button { text: "Välj CV…"; clicked => { root.pick-cv(); } } Text { text: "CV: " + root.cv-status; vertical-alignment: center; color: Palette.foreground; } }
                         HorizontalLayout { spacing: 10px; Button { text: "Välj brev…"; clicked => { root.pick-sample(); } } Text { text: "Brev att skriva i samma stil: " + root.sample-status; vertical-alignment: center; wrap: word-wrap; color: Palette.foreground; } }
+                    }
+                    Section {
+                        title: "Egna ord som aldrig får stå kvar i brevmallen";
+                        hint: "Stycken i ditt exempelbrev som innehåller något av orden (till exempel en ort eller ett namn, skilda med komma) används inte som stilreferens. Ord om familj och hemmet är redan med.";
+                        Field { label: "Ord"; value <=> root.private-words; }
                     }
                     Section {
                         title: "Mitt mål"; hint: "Vad du söker, så att AI:n bedömer rätt. Du kan också definiera kategorierna Kärnjobb, Närliggande och Stretch här. Tomt ger en allmän text.";

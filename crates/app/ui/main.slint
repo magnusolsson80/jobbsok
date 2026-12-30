@@ -366,6 +366,10 @@ export component SettingsWindow inherits Window {
     in-out property <int> auto-hours;
     in-out property <int> follow-up-days;
     in-out property <bool> remind-deadlines;
+    in-out property <bool> schedule-on;
+    in-out property <int> schedule-hour;
+    in-out property <bool> auto-mail-check;
+    in property <string> schedule-note;
     // Sökord
     in-out property <string> terms;
     in-out property <string> include-terms;
@@ -434,6 +438,13 @@ export component SettingsWindow inherits Window {
                         HorizontalLayout { spacing: 10px; SpinBox { minimum: 0; maximum: 168; value <=> root.auto-hours; } Text { text: "timmar: sök automatiskt vid start om senaste sökningen är äldre (0 = aldrig)"; wrap: word-wrap; vertical-alignment: center; color: Palette.foreground; } }
                         HorizontalLayout { spacing: 10px; SpinBox { minimum: 0; maximum: 30; value <=> root.follow-up-days; } Text { text: "dagar efter Sökt: påminn om uppföljning (0 = aldrig)"; wrap: word-wrap; vertical-alignment: center; color: Palette.foreground; } }
                         Toggle { label: "Påminn om sista ansökningsdag för Intresserad"; checked <=> root.remind-deadlines; }
+                    }
+                    Section {
+                        title: "Daglig bakgrundssökning"; hint: "Söker på vardagar även när appen är stängd, med systemets eget schema, och visar en avisering. Missad sökning görs när datorn är på igen.";
+                        Toggle { label: "Sök automatiskt varje vardag"; checked <=> root.schedule-on; }
+                        HorizontalLayout { spacing: 10px; SpinBox { minimum: 0; maximum: 23; value <=> root.schedule-hour; enabled: root.schedule-on; } Text { text: "klockan (hel timme)"; vertical-alignment: center; color: Palette.foreground; } }
+                        Toggle { label: "Kolla Gmail efter svar varje morgon (kräver Gmail-koppling på claude.ai)"; checked <=> root.auto-mail-check; }
+                        if root.schedule-note != "" : Text { text: root.schedule-note; wrap: word-wrap; font-size: 12px; color: Palette.foreground.with-alpha(0.65); }
                     }
                 }
                 if root.tab == "terms" : VerticalLayout {

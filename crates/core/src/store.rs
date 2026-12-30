@@ -59,6 +59,7 @@ pub struct JobRow {
     pub prep: Option<Value>,
     pub cv: Option<Value>,
     pub stage_at: String,
+    pub remind_after: String,
     pub mail: Option<Value>,
     pub mail_new: bool,
     pub mail_checked_at: String,
@@ -125,6 +126,7 @@ impl Store {
             prep: serde_json::from_str(&text(r, "prep")).ok(),
             cv: serde_json::from_str(&text(r, "cv_json")).ok(),
             stage_at: text(r, "stage_at"),
+            remind_after: text(r, "remind_after"),
             mail_checked_at: text(r, "mail_checked_at"),
             mail_new: false,
             mail: None,
@@ -324,6 +326,16 @@ impl Store {
             }
         }
         Ok(())
+    }
+
+    /// Silences the reminder for an ad for `days` days.
+    pub fn snooze(&self, id: &str, days: i64) -> rusqlite::Result<()> {
+        let until = (chrono::Local::now().date_naive() + chrono::Duration::days(days)).format("%Y-%m-%d").to_string();
+        self.db.lock().unwrap().execute("UPDATE jobs SET remind_after=? WHERE id=?", params![until, id]).map(|_| ())
+    }
+
+    pub fn latest_finished_run_time(&self) -> Option<String> {
+        self.db.lock().unwrap().query_row("SELECT finished FROM runs WHERE finished IS NOT NULL ORDER BY id DESC LIMIT 1", [], |r| r.get(0)).ok()
     }
 
     pub fn set_letter(&self, id: &str, letter: &str) -> rusqlite::Result<()> {

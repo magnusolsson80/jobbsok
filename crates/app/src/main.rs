@@ -1,3 +1,5 @@
+#![cfg_attr(all(not(debug_assertions), windows), windows_subsystem = "windows")]
+
 use jobbsok_core::{config, jobtech, paths, prep, rules::Rules, runner, tailor, JobRow, Store};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -241,10 +243,46 @@ fn open_external(url: &str) {
 
 fn open_url(url: &str) { open_external(url); }
 
+/// Shows today's reminders (follow-ups, deadlines) in the status line at start.
+fn show_reminders(win: &MainWindow, store: &Store) {
+    let lines = jobbsok_core::background::reminder_lines(store, &config::load());
+    if !lines.is_empty() { win.set_search_status(lines.join("\n").into()); }
+}
+
+/// A desktop notification (Linux, macOS and Windows). Failing to show one never fails the run.
+fn notify(title: &str, body: &str) {
+    let _ = notify_rust::Notification::new().appname("Jobbsök").summary(title).body(body).show();
+}
+
+/// `jobbsok --search`: the daily run without a window, started by the system's scheduler.
+fn run_background() -> ! {
+    let report = jobbsok_core::background::run();
+    println!("{}", report.search);
+    notify("Jobbsök", &report.search);
+    if !report.reminders.is_empty() {
+        println!("{}", report.reminders.join("\n"));
+        notify("Jobbsök – påminnelser", &report.reminders.join("\n"));
+    }
+    std::process::exit(report.exit_code);
+}
+
+/// Searches at start when the last search is older than `auto_refresh_hours` (0 = never).
+fn maybe_auto_refresh(win: &MainWindow, store: &Arc<Store>, cancel: &Arc<AtomicBool>) {
+    let hours = config::load().auto_refresh_hours;
+    if hours <= 0 || std::env::var_os("JOBSOK_NO_AUTO").is_some() { return; }
+    let stale = match store.latest_finished_run_time().and_then(|t| chrono::NaiveDateTime::parse_from_str(&t, "%Y-%m-%dT%H:%M:%S").ok()) {
+        Some(t) => (chrono::Local::now().naive_local() - t).num_hours() >= hours,
+        None => true,
+    };
+    if stale { start_search(win, store.clone(), cancel.clone()); }
+}
+
 fn main() -> Result<(), slint::PlatformError> {
+    if std::env::args().any(|a| a == "--search") { run_background(); }
     let store = Arc::new(Store::open(&paths::db_path()).expect("could not open the database"));
     let win = MainWindow::new()?;
     reload(&win, &store);
+    show_reminders(&win, &store);
 
     win.on_refresh({ let w = win.as_weak(); let s = store.clone(); move || { if let Some(w) = w.upgrade() { reload(&w, &s); } } });
     win.on_select({ let w = win.as_weak(); let s = store.clone(); move |id: SharedString| {
@@ -291,6 +329,7 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     win.on_dismiss_mail({ let w = win.as_weak(); let s = store.clone(); move |id| { let _ = s.dismiss_mail(&id); if let Some(w) = w.upgrade() { reload(&w, &s); } } });
     win.on_open_reply({ let s = store.clone(); move |id| { reply_ui::open(id.to_string(), s.clone()); } });
+    maybe_auto_refresh(&win, &store, &cancel);
     win.on_open_url(|u| open_url(&u));
     win.on_save_notes({ let s = store.clone(); move |id, t| { let _ = s.set_notes(&id, &t); } });
 

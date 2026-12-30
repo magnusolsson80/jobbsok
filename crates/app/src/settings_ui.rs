@@ -1,5 +1,5 @@
 //! The settings window: fills it from the config files and writes everything back on Save.
-use jobbsok_core::{claude, config, paths, profile, rules::Rules, settings, Store};
+use jobbsok_core::{claude, config, paths, profile, rules::Rules, schedule, settings, Store};
 use slint::{ComponentHandle, Weak};
 use std::sync::Arc;
 
@@ -28,6 +28,9 @@ fn fill(w: &SettingsWindow) {
     w.set_auto_hours(cfg.auto_refresh_hours as i32);
     w.set_follow_up_days(cfg.follow_up_days as i32);
     w.set_remind_deadlines(cfg.remind_deadlines);
+    w.set_schedule_on(schedule::is_enabled());
+    w.set_schedule_hour(cfg.schedule_hour as i32);
+    w.set_auto_mail_check(cfg.auto_mail_check);
     w.set_terms(rules.search_terms.join("\n").into());
     w.set_include_terms(settings::to_display(&rules.include_title_terms).into());
     w.set_exclude_terms(settings::to_display(&rules.exclude_terms).into());
@@ -68,6 +71,10 @@ fn save(w: &SettingsWindow, store: &Store) -> Result<(), String> {
     cfg.auto_refresh_hours = w.get_auto_hours() as i64;
     cfg.follow_up_days = w.get_follow_up_days() as i64;
     cfg.remind_deadlines = w.get_remind_deadlines();
+    cfg.auto_mail_check = w.get_auto_mail_check();
+    let (want_on, hour) = (w.get_schedule_on(), w.get_schedule_hour() as i64);
+    let (was_on, old_hour) = (schedule::is_enabled(), cfg.schedule_hour);
+    cfg.schedule_hour = hour;
     cfg.ai_model = MODELS[(w.get_model_index().max(0) as usize).min(2)].into();
     cfg.claude_path = w.get_claude_path().trim().into();
     cfg.ai_top_n = w.get_top_n() as i64;
@@ -82,6 +89,13 @@ fn save(w: &SettingsWindow, store: &Store) -> Result<(), String> {
     cfg.sender_email = w.get_sender_email().trim().into();
     cfg.letter_include_date = w.get_include_date();
     config::save(&cfg).map_err(|e| format!("Kunde inte spara inställningarna: {e}"))?;
+    // Only touch the system's scheduler when the choice changed.
+    if want_on && (!was_on || hour != old_hour) {
+        let exe = std::env::current_exe().map_err(|e| format!("Hittar inte programfilen: {e}"))?;
+        schedule::enable(&exe, hour).map_err(|e| format!("Kunde inte slå på den dagliga sökningen: {e}"))?;
+    } else if !want_on && was_on {
+        schedule::disable().map_err(|e| format!("Kunde inte slå av den dagliga sökningen: {e}"))?;
+    }
 
     let search_terms: Vec<String> = w.get_terms().lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
     if !search_terms.is_empty() {

@@ -20,7 +20,11 @@ editable letter); Gmail reply detection (read-only: Claude may only search and r
 chunks of 6; confirmations never count as new; thread ids are validated before they become a link; "Flytta till …",
 "Öppna i Gmail", "Markera som läst") and reply drafts (a Svarsförslag window: your three saved answers are inserted by
 code, the model writes only placeholders for them, amounts not from your own answer are replaced by [fyll i: belopp],
-closing and signature are enforced by code, nothing is sent: Kopiera or Öppna som mejl), and a Settings window (Sök, Sökord, AI, Material: places, coverage, watched companies, automation,
+closing and signature are enforced by code, nothing is sent: Kopiera or Öppna som mejl), the daily background run (`jobbsok --search`, no window: search, optional auto-assessment of the best new ads, optional Gmail
+check, reminders for follow-ups and deadlines, one run at a time via a lock file, desktop notifications on all three systems),
+installed with the system's own scheduler from Settings (systemd user timer on Linux, launchd agent on macOS, Task Scheduler task
+on Windows; weekdays at a chosen hour; missed runs are caught up), search at start when the last search is older than
+`auto_refresh_hours`, today's reminders in the status line, and a Settings window (Sök, Sökord, AI, Material: places, coverage, watched companies, automation,
 search-term lists with |whole-word| markers, model and Claude path with a status check, CV and letter import from .docx/.txt,
 your goal text, candidate profile with validation, answers to employer questions, sender details). Saving is lossless:
 unknown keys in `config.json` are kept, and Save without changes leaves config, rules and profile identical.
@@ -32,6 +36,10 @@ Verified with the real `claude -p`: one ad assessed end to end; letter, intervie
 (CV validator: no warnings). A real read-only Gmail check of the 11 saved applications found the same 6 replies with identical
 reply keys as the Python app; a real reply draft was produced from a real thread. The CV validator gives identical results to the Python one on 60 randomised cases (280 warnings).
 The assessment goal text now lives in Settings (Mitt mål); an empty goal gives a generic text.
+
+Verified: the generated systemd units pass `systemd-analyze verify`; a real `jobbsok --search` ran (121 ads) and both
+notifications reached the desktop over D-Bus (search summary, and a follow-up reminder for an application made overdue in a
+scratch copy). The macOS plist and the Windows task XML are generated and unit-tested but have not been run on those systems.
 
 Not yet ported: career pages for watched companies (Teamtailor/Greenhouse/Lever), formatted ad text (`description_fmt`),
 manual ads, follow-up and apply-mail drafts, manual ads (extract from pasted text),

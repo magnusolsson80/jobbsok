@@ -7,6 +7,8 @@ edition.workspace = true
 jobbsok-core = { path = "../core" }
 serde_json = "1"
 arboard = "3"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+notify-rust = "4"
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
 slint = { version = "1.9", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "compat-1-2"] }
 

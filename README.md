@@ -35,7 +35,9 @@ is added once), the A-kassa mode (a settings page; a Sökjournal window per mont
 "sent" switch, other activities (spontaneous applications and assigned jobs count as applications; interviews, fairs and courses are
 listed), and exports: text to paste into the activity report, CSV, Word and a zip of evidence per application; the day and channel
 of an application are set in the ad under Ansökt; the report deadline and goal also appear in the morning notification),
-the Översikt window (what needs doing now, numbers, funnel, weekly chart, Min lista and search status), and a Settings window (Sök, Sökord, AI, Material: places, coverage, watched companies, automation,
+the Översikt window (what needs doing now, numbers, funnel, weekly chart, Min lista and search status), backups (a zip with the database and your settings, CV and letter sample; a weekly automatic copy, the newest 8 kept, in the app's
+folder or one you choose; "Kopiera nu"; restore from a copy, which is staged and applied at the next start, with today's state saved
+as a copy first), and a Settings window (Sök, Sökord, AI, Material: places, coverage, watched companies, automation,
 search-term lists with |whole-word| markers, model and Claude path with a status check, CV and letter import from .docx/.txt,
 your goal text, candidate profile with validation, answers to employer questions, sender details). Saving is lossless:
 unknown keys in `config.json` are kept, and Save without changes leaves config, rules and profile identical.
@@ -62,10 +64,15 @@ Verified against the Python app on a copy of real data with added activities: jo
 pace text, report status, to-do lines, journal Word XML and all 42 files in the evidence zip are identical for four month/date
 scenarios; the overview figures (applications, answers, median, weeks, to-do items, pipeline) are identical at three dates.
 
+Verified: backups are interchangeable with the Python app's in both directions (same layout; each app validates, stages and restores
+the other's zip: 186 jobs, config and CV identical), and the real app applied a staged restore at start (database and settings
+replaced, a safety copy of the previous state kept).
+
 Verified: the generated .docx files open in LibreOffice (A4, two-page CV) and match the Python output byte for byte; real application
 and follow-up mails were drafted with `claude -p`.
 
-Not yet ported: backup (settings, weekly copy, restore) and a visual profile editor. Everything else the Python app does is ported.
+Not yet ported: a visual editor for the candidate profile (it is edited as CSV text in Settings, with validation). Everything else
+the Python app does is ported.
 Constraints carried over: the app never sends anything; Gmail is read-only; no API key, only `claude -p`.
 
 ## Packaging

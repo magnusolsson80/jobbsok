@@ -1,5 +1,5 @@
 //! The settings window: fills it from the config files and writes everything back on Save.
-use jobbsok_core::{claude, config, paths, profile, rules::Rules, schedule, settings, Store};
+use jobbsok_core::{backup, claude, config, paths, profile, rules::Rules, schedule, settings, Store};
 use slint::{ComponentHandle, Weak};
 use std::sync::Arc;
 
@@ -53,6 +53,9 @@ fn fill(w: &SettingsWindow) {
     w.set_sender_phone(cfg.sender_phone.as_str().into());
     w.set_sender_email(cfg.sender_email.as_str().into());
     w.set_include_date(cfg.letter_include_date);
+    w.set_backup_dir(cfg.backup_dir.as_str().into());
+    w.set_backup_auto(cfg.auto_backup);
+    w.set_backup_last(backup::last_backup_text(&cfg).into());
 }
 
 /// Writes the window's values to the config files. Returns an error text instead of closing when something is invalid.
@@ -95,6 +98,8 @@ fn save(w: &SettingsWindow, store: &Store) -> Result<(), String> {
     cfg.sender_phone = w.get_sender_phone().trim().into();
     cfg.sender_email = w.get_sender_email().trim().into();
     cfg.letter_include_date = w.get_include_date();
+    cfg.backup_dir = w.get_backup_dir().trim().into();
+    cfg.auto_backup = w.get_backup_auto();
     config::save(&cfg).map_err(|e| format!("Kunde inte spara inställningarna: {e}"))?;
     // Only touch the system's scheduler when the choice changed.
     if want_on && (!was_on || hour != old_hour) {
@@ -148,6 +153,50 @@ pub fn open(main: Weak<MainWindow>, store: Arc<Store>) {
                 Ok(n) => { w.set_sample_status(format!("importerat ({n} tecken)").into()); w.set_message("".into()); }
                 Err(e) => w.set_message(format!("Kunde inte läsa filen: {e}").into()),
             }
+        }
+    } });
+    w.on_pick_backup_dir({ let w = w.as_weak(); move || {
+        let Some(w) = w.upgrade() else { return };
+        if let Some(dir) = rfd::FileDialog::new().set_title("Välj mapp för säkerhetskopior").pick_folder() {
+            w.set_backup_dir(dir.display().to_string().into());
+            let mut cfg = config::load();
+            cfg.backup_dir = dir.display().to_string();
+            w.set_backup_last(backup::last_backup_text(&cfg).into());
+        }
+    } });
+    w.on_backup_now({ let w = w.as_weak(); move || {
+        let Some(w) = w.upgrade() else { return };
+        let mut cfg = config::load();
+        cfg.backup_dir = w.get_backup_dir().trim().into();
+        match backup::create_backup(&cfg) {
+            Ok(p) => { w.set_backup_last(backup::last_backup_text(&cfg).into()); w.set_message(format!("Sparad: {}", p.file_name().and_then(|n| n.to_str()).unwrap_or("")).into()); }
+            Err(e) => w.set_message(format!("Säkerhetskopian misslyckades: {e}").into()),
+        }
+    } });
+    // A restore is confirmed in the window itself (the same on every system): the file is validated first, then the warning shows.
+    let staged: std::rc::Rc<std::cell::RefCell<Option<std::path::PathBuf>>> = Default::default();
+    w.on_restore_backup({ let w = w.as_weak(); let staged = staged.clone(); move || {
+        let Some(w) = w.upgrade() else { return };
+        let mut cfg = config::load();
+        cfg.backup_dir = w.get_backup_dir().trim().into();
+        let start = backup::backup_dir(&cfg, &backup::Dirs::current());
+        let Some(path) = rfd::FileDialog::new().set_title("Välj säkerhetskopia att återställa").add_filter("Jobbsök-kopia (.zip)", &["zip"]).set_directory(start).pick_file() else { return };
+        if let Some(err) = backup::validate_backup(&path) { w.set_message(err.into()); return; }
+        w.set_message("".into());
+        w.set_restore_path(path.display().to_string().into());
+        *staged.borrow_mut() = Some(path);
+    } });
+    w.on_cancel_restore({ let w = w.as_weak(); let staged = staged.clone(); move || {
+        *staged.borrow_mut() = None;
+        if let Some(w) = w.upgrade() { w.set_restore_path("".into()); }
+    } });
+    w.on_confirm_restore({ let w = w.as_weak(); let staged = staged.clone(); move || {
+        let Some(w) = w.upgrade() else { return };
+        let Some(path) = staged.borrow_mut().take() else { return };
+        w.set_restore_path("".into());
+        match backup::stage_restore(&path) {
+            Ok(()) => w.set_message("Klart. Stäng och starta Jobbsök igen för att slutföra återställningen.".into()),
+            Err(e) => w.set_message(e.into()),
         }
     } });
     w.on_check_claude({ let w = w.as_weak(); move || {

@@ -77,6 +77,7 @@ pub fn run() -> Report {
     if lock.try_lock().is_err() { return Report { search: "En bakgrundssökning pågår redan.".into(), reminders: vec![], exit_code: 0 }; }
 
     let cfg = crate::config::load();
+    crate::backup::apply_pending_restore(&cfg);       // a staged restore is applied before the database is opened
     let store = match Store::open(&paths::db_path()) {
         Ok(s) => s,
         Err(e) => return Report { search: format!("Kunde inte öppna databasen: {e}"), reminders: vec![], exit_code: 1 },
@@ -91,6 +92,7 @@ pub fn run() -> Report {
         }
         Err(e) => (format!("Sökningen misslyckades: {e}"), 1),
     };
+    if let Err(e) = crate::backup::maybe_auto_backup(&cfg) { search.push_str(&format!("\nSäkerhetskopian misslyckades: {e}")); }
     let mut lines: Vec<String> = vec![];
     if cfg.auto_mail_check {
         let run = runner::check_mail_for(&store, &cfg, None, &|_, _| {});

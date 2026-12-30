@@ -441,8 +441,17 @@ export component SettingsWindow inherits Window {
     in-out property <string> sender-phone;
     in-out property <string> sender-email;
     in-out property <bool> include-date;
+    in-out property <string> backup-dir;
+    in-out property <bool> backup-auto;
+    in property <string> backup-last;
     in property <string> message;
 
+    in property <string> restore-path;
+    callback confirm-restore();
+    callback cancel-restore();
+    callback pick-backup-dir();
+    callback backup-now();
+    callback restore-backup();
     callback save();
     callback cancel();
     callback pick-cv();
@@ -552,6 +561,24 @@ export component SettingsWindow inherits Window {
                         Field { label: "Löneanspråk i månadslön (t.ex. 65 000 kr)"; value <=> root.answer-salary; }
                         Field { label: "När kan du börja? (ange uppsägningstid)"; value <=> root.answer-start; }
                         Field { label: "Svenskt medborgarskap och öppen för säkerhetsprövning? (börja med Ja eller Nej)"; value <=> root.answer-security; }
+                    }
+                    Section {
+                        title: "Säkerhetskopia";
+                        hint: "Allt du gjort i appen (anteckningar, brev, anpassade CV, förberedelser) ligger i en fil. Kopian innehåller även ditt CV, så välj en mapp du litar på, gärna en synkad.";
+                        Field { label: "Mapp (tomt = appens datamapp/backups)"; value <=> root.backup-dir; }
+                        HorizontalLayout { spacing: 8px; alignment: start; Button { text: "Välj mapp…"; clicked => { root.pick-backup-dir(); } } }
+                        Toggle { label: "Kopiera automatiskt varje vecka"; checked <=> root.backup-auto; }
+                        HorizontalLayout { spacing: 10px; Button { text: "Kopiera nu"; clicked => { root.backup-now(); } } Text { text: "Senaste kopia: " + root.backup-last; vertical-alignment: center; color: Palette.foreground; } }
+                        HorizontalLayout { spacing: 10px; alignment: start; Button { text: "Återställ från kopia…"; clicked => { root.restore-backup(); } } Text { text: "Återställningen sker nästa gång du startar appen."; vertical-alignment: center; wrap: word-wrap; font-size: 12px; color: Palette.foreground.with-alpha(0.65); } }
+                        if root.restore-path != "" : Rectangle {
+                            border-radius: 8px; background: Palette.alternate-background; border-width: 1px; border-color: #b7791f;
+                            VerticalLayout { padding: 12px; spacing: 8px;
+                                Text { text: "Återställa från den här kopian?"; font-weight: 700; color: Palette.foreground; }
+                                Text { text: root.restore-path; wrap: word-wrap; font-size: 12px; color: Palette.foreground.with-alpha(0.75); }
+                                Text { text: "Annonser, anteckningar, brev, CV och inställningar ersätts med kopians innehåll när du startar om appen. Dagens läge sparas först som en egen kopia, så du kan ångra dig."; wrap: word-wrap; color: Palette.foreground; }
+                                HorizontalLayout { spacing: 8px; alignment: start; Button { text: "Återställ vid nästa start"; primary: true; clicked => { root.confirm-restore(); } } Button { text: "Avbryt"; clicked => { root.cancel-restore(); } } }
+                            }
+                        }
                     }
                     Section {
                         title: "Avsändare i Word-brev"; hint: "Tomma fält utelämnas. Inget hämtas från CV:t.";

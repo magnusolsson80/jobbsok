@@ -319,6 +319,8 @@ fn main() -> Result<(), slint::PlatformError> {
     if std::env::args().any(|a| a == "--search") { run_background(); }
     // Lets the desktop match the window to its .desktop file (icon, grouping) on Wayland and X11.
     let _ = slint::set_xdg_app_id("io.github.magnusolsson80.Jobbsok");
+    // A restore staged in Settings is applied before the database is opened.
+    if jobbsok_core::backup::apply_pending_restore(&config::load()) { eprintln!("Återställning från säkerhetskopia genomförd."); }
     let store = Arc::new(Store::open(&paths::db_path()).expect("could not open the database"));
     let win = MainWindow::new()?;
     reload(&win, &store);
@@ -403,6 +405,16 @@ fn main() -> Result<(), slint::PlatformError> {
     win.on_dismiss_mail({ let w = win.as_weak(); let s = store.clone(); move |id| { let _ = s.dismiss_mail(&id); if let Some(w) = w.upgrade() { reload(&w, &s); } } });
     win.on_open_reply({ let s = store.clone(); move |id| { reply_ui::open(id.to_string(), s.clone()); } });
     maybe_auto_refresh(&win, &store, &cancel);
+    // A weekly backup, made in the background a little after start.
+    if std::env::var_os("JOBSOK_NO_AUTO").is_none() {
+        let weak = win.as_weak();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            if let Ok(Some(_)) = jobbsok_core::backup::maybe_auto_backup(&config::load()) {
+                let _ = slint::invoke_from_event_loop(move || { if let Some(w) = weak.upgrade() { if w.get_search_status().is_empty() { w.set_search_status("Säkerhetskopia sparad".into()); } } });
+            }
+        });
+    }
     win.on_open_url(|u| open_url(&u));
     win.on_save_notes({ let s = store.clone(); move |id, t| { let _ = s.set_notes(&id, &t); } });
 

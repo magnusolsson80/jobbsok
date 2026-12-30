@@ -3,6 +3,7 @@ pub mod akassa;
 pub mod assess;
 pub mod assess_pick;
 pub mod background;
+pub mod backup;
 pub mod careers;
 pub mod claude;
 pub mod compose;

@@ -29,7 +29,7 @@ pub fn assess_jobs(store: &Store, cfg: &Config, ids: &[String], cancel: &AtomicB
                     description = full;
                 }
             }
-            let result = assess::assess_job(&cfg.ai_model, name, &profile, &job, &description, &cfg.claude_path)?;
+            let result = assess::assess_job(&cfg.ai_model, name, &cfg.goal_text, &profile, &job, &description, &cfg.claude_path)?;
             store.save_ai(id, &result).map_err(|e| AiError(format!("Kunde inte spara: {e}")))
         })();
         match outcome {

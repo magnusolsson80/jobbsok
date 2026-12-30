@@ -7,6 +7,7 @@ pub mod letter;
 pub mod matching;
 pub mod rules;
 pub mod runner;
+pub mod settings;
 pub mod tailor;
 pub mod paths;
 pub mod prep;

@@ -270,6 +270,26 @@ impl Store {
             [id]).map(|_| ())
     }
 
+    /// Recomputes which stored ads belong to watched companies (after the list changed). Returns how many are watched.
+    pub fn apply_watch_list(&self, names: &[String]) -> rusqlite::Result<usize> {
+        let names: Vec<String> = names.iter().filter(|n| !n.trim().is_empty()).cloned().collect();
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let rows: Vec<(String, String, String)> = {
+            let mut st = tx.prepare("SELECT id, employer, watched FROM jobs")?;
+            let it = st.query_map([], |r| Ok((r.get(0)?, r.get::<_, Option<String>>(1)?.unwrap_or_default(), r.get::<_, Option<String>>(2)?.unwrap_or_default())))?;
+            it.collect::<Result<_, _>>()?
+        };
+        let mut count = 0;
+        for (id, employer, current) in rows {
+            let m = crate::matching::watched_match(&employer, &names);
+            if !m.is_empty() { count += 1; }
+            if m != current { tx.execute("UPDATE jobs SET watched=? WHERE id=?", params![m, id])?; }
+        }
+        tx.commit()?;
+        Ok(count)
+    }
+
     pub fn set_letter(&self, id: &str, letter: &str) -> rusqlite::Result<()> {
         self.db.lock().unwrap().execute("UPDATE jobs SET letter=? WHERE id=?", params![letter, id]).map(|_| ())
     }
@@ -366,6 +386,15 @@ mod tests {
         s.set_user_state("c", "dold").unwrap();
         let ids: Vec<_> = s.list_jobs("lista", "", "").unwrap().into_iter().map(|j| j.id).collect();
         assert_eq!(ids, ["b", "a"]);
+    }
+
+    #[test]
+    fn watch_list_flags_and_unflags_ads() {
+        let s = store_with(&[Job { id: "a".into(), employer: "Axis Communications AB".into(), status: "BEHÅLL".into(), ..Default::default() }]);
+        assert_eq!(s.apply_watch_list(&["Axis Communications".to_string()]).unwrap(), 1);
+        assert_eq!(s.get_job("a").unwrap().unwrap().watched, "Axis Communications");
+        assert_eq!(s.apply_watch_list(&[]).unwrap(), 0);
+        assert_eq!(s.get_job("a").unwrap().unwrap().watched, "");
     }
 
     #[test]

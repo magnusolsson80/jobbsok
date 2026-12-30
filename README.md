@@ -16,16 +16,19 @@ batch with full-ad fetch and stop-on-fatal-error), and the Slint window with Upp
 and an assessment panel in the detail view; cover letters (Swedish/English by ad language, private-detail and sample-copy
 guards), interview preparation, and tailored CVs with the anti-fabrication validator (unknown skills removed, employers,
 periods, figures and names flagged), generated and saved from a Dokument section (Brev / Intervju / Anpassat CV, Skapa, Kopiera,
-editable letter).
+editable letter); and a Settings window (Sök, Sökord, AI, Material: places, coverage, watched companies, automation,
+search-term lists with |whole-word| markers, model and Claude path with a status check, CV and letter import from .docx/.txt,
+your goal text, candidate profile with validation, answers to employer questions, sender details). Saving is lossless:
+unknown keys in `config.json` are kept, and Save without changes leaves config, rules and profile identical.
 
 Verified against the Python app: the matcher gives identical status, score, reason and counts on all 184 stored ads,
 and a live search returns the same 165 ads with the same status, score and filtered state (0 failed calls).
 
 Verified with the real `claude -p`: one ad assessed end to end; letter, interview prep and tailored CV generated and saved
 (CV validator: no warnings). The CV validator gives identical results to the Python one on 60 randomised cases (280 warnings).
-The assessment prompt still contains the original owner's goal text; it must move into settings before the app is shared.
+The assessment goal text now lives in Settings (Mitt mål); an empty goal gives a generic text.
 
 Not yet ported: career pages for watched companies (Teamtailor/Greenhouse/Lever), formatted ad text (`description_fmt`),
 manual ads, Gmail reply detection and reply drafts, follow-up and apply-mail drafts, manual ads (extract from pasted text),
-settings dialogs, Sökjournal/Översikt, .docx export of letter and CV (the Python version has its own writer), backup, reminders, scheduler, packaging (CI template in `ci/build.yml`).
+A-kassa settings page, backup settings, a visual profile editor, Sökjournal/Översikt, .docx export of letter and CV (the Python version has its own writer), backup, reminders, scheduler, packaging (CI template in `ci/build.yml`).
 Constraints carried over: the app never sends anything; Gmail is read-only; no API key, only `claude -p`.

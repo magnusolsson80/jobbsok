@@ -28,15 +28,19 @@ pub fn schema() -> Value {
     })
 }
 
-pub fn build_prompt(name: &str, profile: &str, job: &JobRow, description: &str) -> String {
+/// Used when the user has not written a goal in Settings.
+pub const DEFAULT_GOAL: &str = "Hitta jobb som passar kandidatens profil och CV inom pendlingsavstånd från hemorten. \
+Kandidaten vill ha praktiskt arbete som matchar sin erfarenhet, inte roller som ligger klart utanför den.";
+
+pub fn build_prompt(name: &str, goal: &str, profile: &str, job: &JobRow, description: &str) -> String {
+    let goal = if goal.trim().is_empty() { DEFAULT_GOAL } else { goal.trim() };
     [
         format!("Bedöm detta jobb för {name}."),
         String::new(),
         "MÅL".into(),
-        "Hitta jobb som passar en senior Linux-/infrastruktur-/automationsprofil (ca 30 års IT-erfarenhet, 20 år på Acme IT) inom pendlingsavstånd från Lund i Skåne.".into(),
-        "Kandidaten vill ha praktiskt tekniskt arbete nära teknik och produkt (drift, provisionering, automation, säkerhetshärdning), inte rena chefs- eller säljroller.".into(),
+        goal.into(),
         "Bedöm faktisk möjlighet att bli kallad och om rollen är ett rimligt nästa steg, inte bara om titeln låter rätt.".into(),
-        "Kategorier: Kärnjobb = Linux/Unix/infrastruktur/automation som matchar CV direkt. Närliggande = angränsande teknikroller (t.ex. säkerhet, plattform, IT-arkitektur, Python/Rust). Stretch = möjligt men med tydliga luckor.".into(),
+        "Kategorier: Kärnjobb = matchar CV och mål direkt. Närliggande = angränsande roller. Stretch = möjligt men med tydliga luckor. (Står kategorierna definierade i målet ovan gäller de.)".into(),
         String::new(),
         "KANDIDATPROFIL".into(),
         profile.into(),
@@ -113,9 +117,9 @@ pub fn parse_result(data: &Value, model: &str) -> Result<Value, AiError> {
     Ok(Value::Object(obj))
 }
 
-pub fn assess_job(model: &str, name: &str, profile: &str, job: &JobRow, description: &str, configured: &str) -> Result<Value, AiError> {
+pub fn assess_job(model: &str, name: &str, goal: &str, profile: &str, job: &JobRow, description: &str, configured: &str) -> Result<Value, AiError> {
     let desc: String = description.chars().take(12000).collect();
-    let data = claude::run(&build_prompt(name, profile, job, &desc), model, Some(&schema()), 240, configured, false)?;
+    let data = claude::run(&build_prompt(name, goal, profile, job, &desc), model, Some(&schema()), 240, configured, false)?;
     parse_result(&data, model)
 }
 
@@ -162,7 +166,7 @@ mod tests {
     #[test]
     fn prompt_carries_profile_job_and_ad_text() {
         let job = JobRow { title: "Linux".into(), employer: "Acme".into(), city: "Lund".into(), geo: "Skåne".into(), status: "BEHÅLL".into(), reason: "r".into(), ..Default::default() };
-        let p = build_prompt("Test Person", "PROFIL-RAD", &job, "ANNONS-TEXT");
-        for want in ["Bedöm detta jobb för Test Person.", "PROFIL-RAD", "Titel: Linux", "Företag: Acme", "ANNONS-TEXT"] { assert!(p.contains(want), "{want}"); }
+        let p = build_prompt("Test Person", "MITT-MÅL", "PROFIL-RAD", &job, "ANNONS-TEXT");
+        for want in ["Bedöm detta jobb för Test Person.", "MITT-MÅL", "PROFIL-RAD", "Titel: Linux", "Företag: Acme", "ANNONS-TEXT"] { assert!(p.contains(want), "{want}"); }
     }
 }

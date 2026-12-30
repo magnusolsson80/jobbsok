@@ -1,4 +1,4 @@
-import { Palette, Button, ScrollView, TextEdit, LineEdit, VerticalBox, HorizontalBox } from "std-widgets.slint";
+import { Palette, Button, ScrollView, TextEdit, LineEdit, Switch, SpinBox, ComboBox, VerticalBox, HorizontalBox } from "std-widgets.slint";
 
 export struct JobItem {
     id: string,
@@ -104,6 +104,7 @@ export component MainWindow inherits Window {
     in-out property <string> selected;
 
     callback refresh();
+    callback open-settings();
     callback start-search();
     callback cancel-search();
     callback assess-one(string);
@@ -131,6 +132,7 @@ export component MainWindow inherits Window {
                 Rectangle { height: 16px; }
                 if !root.searching : Button { text: "Uppdatera"; clicked => { root.start-search(); } }
                 if root.searching : Button { text: "Avbryt"; clicked => { root.cancel-search(); } }
+                Button { text: "Inställningar"; clicked => { root.open-settings(); } }
                 Button { text: "Bedöm översta"; enabled: !root.ai-busy && !root.searching; clicked => { root.assess-top(); } }
                 Text { text: root.search-status; wrap: word-wrap; font-size: 12px; color: Palette.foreground.with-alpha(0.65); }
             }
@@ -269,6 +271,183 @@ export component MainWindow inherits Window {
                     Text { text: root.detail.description; wrap: word-wrap; color: Palette.foreground; }
                 }
             }
+        }
+    }
+}
+
+component Section inherits VerticalLayout {
+    in property <string> title;
+    in property <string> hint;
+    spacing: 6px;
+    Text { text: root.title; font-size: 15px; font-weight: 700; color: Palette.foreground; }
+    if root.hint != "" : Text { text: root.hint; wrap: word-wrap; font-size: 12px; color: Palette.foreground.with-alpha(0.65); }
+    @children
+}
+
+component Field inherits VerticalLayout {
+    in property <string> label;
+    in-out property <string> value;
+    spacing: 3px;
+    Text { text: root.label; font-size: 12px; color: Palette.foreground.with-alpha(0.7); }
+    LineEdit { text <=> root.value; }
+}
+
+component Toggle inherits HorizontalLayout {
+    in property <string> label;
+    in-out property <bool> checked;
+    spacing: 10px;
+    Switch { checked <=> root.checked; }
+    Text { text: root.label; vertical-alignment: center; wrap: word-wrap; color: Palette.foreground; }
+}
+
+export component SettingsWindow inherits Window {
+    title: "Inställningar";
+    preferred-width: 720px;
+    preferred-height: 720px;
+    min-width: 520px;
+    min-height: 420px;
+    background: Palette.background;
+
+    in-out property <string> tab: "search";
+    // Sök
+    in-out property <bool> include-remote;
+    in-out property <string> commute;
+    in-out property <string> close-municipalities;
+    in-out property <string> nearby;
+    in-out property <bool> full-scan;
+    in-out property <bool> breadth-wide;
+    in-out property <string> watched;
+    in-out property <int> auto-hours;
+    in-out property <int> follow-up-days;
+    in-out property <bool> remind-deadlines;
+    // Sökord
+    in-out property <string> terms;
+    in-out property <string> include-terms;
+    in-out property <string> exclude-terms;
+    // AI
+    in-out property <int> model-index;
+    in-out property <string> claude-path;
+    in-out property <int> top-n;
+    in-out property <int> auto-ai;
+    in property <string> claude-status;
+    // Material
+    in property <string> cv-status;
+    in property <string> sample-status;
+    in-out property <string> goal;
+    in-out property <string> profile;
+    in property <string> profile-error;
+    in-out property <string> answer-salary;
+    in-out property <string> answer-start;
+    in-out property <string> answer-security;
+    in-out property <string> sender-name;
+    in-out property <string> sender-address;
+    in-out property <string> sender-phone;
+    in-out property <string> sender-email;
+    in-out property <bool> include-date;
+    in property <string> message;
+
+    callback save();
+    callback cancel();
+    callback pick-cv();
+    callback pick-sample();
+    callback check-claude();
+    callback reset-terms();
+
+    VerticalLayout {
+        padding: 16px; spacing: 12px;
+        HorizontalLayout {
+            spacing: 6px; alignment: start;
+            Chip { label: "Sök"; active: root.tab == "search"; clicked => { root.tab = "search"; } }
+            Chip { label: "Sökord"; active: root.tab == "terms"; clicked => { root.tab = "terms"; } }
+            Chip { label: "AI"; active: root.tab == "ai"; clicked => { root.tab = "ai"; } }
+            Chip { label: "Material"; active: root.tab == "material"; clicked => { root.tab = "material"; } }
+        }
+        ScrollView {
+            VerticalLayout {
+                spacing: 16px; alignment: start;
+                if root.tab == "search" : VerticalLayout {
+                    spacing: 16px;
+                    Section {
+                        title: "Plats"; hint: "Annonser utanför de här kommunerna visas inte. Skilj kommuner med komma.";
+                        Toggle { label: "Ta med distansjobb"; checked <=> root.include-remote; }
+                        Field { label: "Kommuner du kan pendla till"; value <=> root.commute; }
+                        Field { label: "Närmast hemmet (får högre poäng)"; value <=> root.close-municipalities; }
+                        Field { label: "Extra kommuner utanför regionen"; value <=> root.nearby; }
+                    }
+                    Section {
+                        title: "Täckning";
+                        Toggle { label: "Genomsök alla IT-annonser (utöver sökorden)"; checked <=> root.full-scan; }
+                        Toggle { label: "Bred sökning: närliggande IT-roller och hela Skåne"; checked <=> root.breadth-wide; }
+                    }
+                    Section {
+                        title: "Bevakade företag"; hint: "Ett företag per rad, skrivet som i annonserna.";
+                        TextEdit { height: 110px; text <=> root.watched; }
+                    }
+                    Section {
+                        title: "Automatik";
+                        HorizontalLayout { spacing: 10px; SpinBox { minimum: 0; maximum: 168; value <=> root.auto-hours; } Text { text: "timmar: sök automatiskt vid start om senaste sökningen är äldre (0 = aldrig)"; wrap: word-wrap; vertical-alignment: center; color: Palette.foreground; } }
+                        HorizontalLayout { spacing: 10px; SpinBox { minimum: 0; maximum: 30; value <=> root.follow-up-days; } Text { text: "dagar efter Sökt: påminn om uppföljning (0 = aldrig)"; wrap: word-wrap; vertical-alignment: center; color: Palette.foreground; } }
+                        Toggle { label: "Påminn om sista ansökningsdag för Intresserad"; checked <=> root.remind-deadlines; }
+                    }
+                }
+                if root.tab == "terms" : VerticalLayout {
+                    spacing: 16px;
+                    Section { title: "Sökord"; hint: "Ett per rad. Jobbsök söker på varje ord i Platsbanken."; TextEdit { height: 170px; text <=> root.terms; } }
+                    Section { title: "Titeln ska innehålla något av"; hint: "Ett per rad. Sätt | före eller efter för att kräva ett helt ord, till exempel |sre|."; TextEdit { height: 170px; text <=> root.include-terms; } }
+                    Section { title: "Titeln får inte innehålla"; hint: "Annonser med de här orden i titeln döljs."; TextEdit { height: 170px; text <=> root.exclude-terms; } }
+                    HorizontalLayout { alignment: start; Button { text: "Återställ standardlistor"; clicked => { root.reset-terms(); } } }
+                }
+                if root.tab == "ai" : VerticalLayout {
+                    spacing: 16px;
+                    Section {
+                        title: "Claude"; hint: "Bedömningar och brev görs av Claude via din Claude Code-inloggning. Annonstext, profil och CV skickas då till Anthropic. Det räknas mot ditt abonnemangs gräns, inte mot en API-faktura.";
+                        Text { text: "Modell"; font-size: 12px; color: Palette.foreground.with-alpha(0.7); }
+                        ComboBox { model: ["Sonnet – bäst balans mellan kvalitet och fart", "Haiku – snabbast, men enklare bedömningar", "Opus – mest noggrann, långsammare"]; current-index <=> root.model-index; }
+                        Field { label: "Sökväg till claude (tomt = hitta automatiskt)"; value <=> root.claude-path; }
+                        HorizontalLayout { spacing: 10px; Button { text: "Kontrollera"; clicked => { root.check-claude(); } } Text { text: root.claude-status; wrap: word-wrap; vertical-alignment: center; color: Palette.foreground; } }
+                        HorizontalLayout { spacing: 10px; SpinBox { minimum: 1; maximum: 50; value <=> root.top-n; } Text { text: "annonser vid “Bedöm översta”"; vertical-alignment: center; color: Palette.foreground; } }
+                        HorizontalLayout { spacing: 10px; SpinBox { minimum: 0; maximum: 10; value <=> root.auto-ai; } Text { text: "nya annonser som bedöms automatiskt efter bakgrundssökningen (0 = av)"; wrap: word-wrap; vertical-alignment: center; color: Palette.foreground; } }
+                    }
+                }
+                if root.tab == "material" : VerticalLayout {
+                    spacing: 16px;
+                    Section {
+                        title: "Underlag för brev och bedömning"; hint: "CV:t och brevet sparas bara på din dator. De skickas till Claude först när du ber om ett utkast.";
+                        HorizontalLayout { spacing: 10px; Button { text: "Välj CV…"; clicked => { root.pick-cv(); } } Text { text: "CV: " + root.cv-status; vertical-alignment: center; color: Palette.foreground; } }
+                        HorizontalLayout { spacing: 10px; Button { text: "Välj brev…"; clicked => { root.pick-sample(); } } Text { text: "Brev att skriva i samma stil: " + root.sample-status; vertical-alignment: center; wrap: word-wrap; color: Palette.foreground; } }
+                    }
+                    Section {
+                        title: "Mitt mål"; hint: "Vad du söker, så att AI:n bedömer rätt. Du kan också definiera kategorierna Kärnjobb, Närliggande och Stretch här. Tomt ger en allmän text.";
+                        TextEdit { height: 130px; text <=> root.goal; }
+                    }
+                    Section {
+                        title: "Kandidatprofil"; hint: "Vad AI:n får veta om dig. CSV med kolumnerna Område, Faktum, Status (Ja, Nej eller Okänt), Detalj. “Okänt” betyder att den inte får anta något.";
+                        TextEdit { height: 200px; text <=> root.profile; }
+                        if root.profile-error != "" : Text { text: root.profile-error; color: #c05050; wrap: word-wrap; }
+                    }
+                    Section {
+                        title: "Svar på arbetsgivarens frågor"; hint: "Används bara när AI:n skriver ett svarsförslag på arbetsgivarens mejl, aldrig i brev. Appen skickar inget.";
+                        Field { label: "Löneanspråk i månadslön (t.ex. 65 000 kr)"; value <=> root.answer-salary; }
+                        Field { label: "När kan du börja? (ange uppsägningstid)"; value <=> root.answer-start; }
+                        Field { label: "Svenskt medborgarskap och öppen för säkerhetsprövning? (börja med Ja eller Nej)"; value <=> root.answer-security; }
+                    }
+                    Section {
+                        title: "Avsändare i Word-brev"; hint: "Tomma fält utelämnas. Inget hämtas från CV:t.";
+                        Field { label: "Namn"; value <=> root.sender-name; }
+                        Field { label: "Adress"; value <=> root.sender-address; }
+                        Field { label: "Telefon"; value <=> root.sender-phone; }
+                        Field { label: "E-post"; value <=> root.sender-email; }
+                        Toggle { label: "Ta med dagens datum"; checked <=> root.include-date; }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Text { text: root.message; wrap: word-wrap; vertical-alignment: center; color: Palette.foreground.with-alpha(0.75); }
+            Rectangle { }
+            Button { text: "Avbryt"; clicked => { root.cancel(); } }
+            Button { text: "Spara"; primary: true; clicked => { root.save(); } }
         }
     }
 }

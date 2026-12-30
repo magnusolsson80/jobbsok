@@ -6,6 +6,8 @@ use std::sync::Arc;
 
 slint::include_modules!();
 
+mod settings_ui;
+
 fn stage_label(s: &str) -> &'static str {
     match s {
         "intresserad" => "Intresserad",
@@ -230,9 +232,11 @@ fn main() -> Result<(), slint::PlatformError> {
         if let Some(w) = w.upgrade() { w.set_search_status(if ok { "Kopierat" } else { "Kunde inte kopiera" }.into()); }
     } });
     win.on_save_letter({ let s = store.clone(); move |id, t| { let _ = s.set_letter(&id, &t); } });
+    win.on_open_settings({ let w = win.as_weak(); let s = store.clone(); move || { settings_ui::open(w.clone(), s.clone()); } });
     win.on_open_url(|u| open_url(&u));
     win.on_save_notes({ let s = store.clone(); move |id, t| { let _ = s.set_notes(&id, &t); } });
 
+    if std::env::var_os("JOBSOK_OPEN_SETTINGS").is_some() { settings_ui::open(win.as_weak(), store.clone()); }
     // Developer aid: JOBSOK_SNAPSHOT=file.ppm saves the first frame and exits.
     if let Some(path) = std::env::var_os("JOBSOK_SNAPSHOT") {
         if let Ok(sel) = std::env::var("JOBSOK_SELECT") { win.invoke_select(sel.into()); }

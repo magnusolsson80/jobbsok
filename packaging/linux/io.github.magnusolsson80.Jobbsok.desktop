@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Jobbsök
+Comment=Sök, rangordna och följ upp jobb med hjälp av AI
+Exec=jobbsok
+Icon=io.github.magnusolsson80.Jobbsok
+Terminal=false
+Categories=Office;
+Keywords=jobb;ansökan;cv;platsbanken;
+StartupNotify=true
+StartupWMClass=io.github.magnusolsson80.Jobbsok

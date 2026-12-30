@@ -52,3 +52,24 @@ manual ads (extract from pasted text), the A-kassa mode (settings page, Sökjour
 in the notification), Översikt statistics, the Sökjournal .docx, backup (settings, weekly copy, restore), a visual
 profile editor, and packaging (CI template in `ci/build.yml`).
 Constraints carried over: the app never sends anything; Gmail is read-only; no API key, only `claude -p`.
+
+## Packaging
+One binary per system, no runtime to install. A native app cannot be cross-compiled from one machine, so each system builds on
+its own runner: `.github/workflows/build.yml` tests and packages on Linux, macOS and Windows, and publishes a GitHub release when
+a tag like `v2.0.0` is pushed (copy this folder to its own repository, or move the workflow to the repository root).
+
+| System | Package | Built by |
+|---|---|---|
+| Linux | `.tar.gz`, `.deb`, `.rpm` (about 10 MB each) | `packaging/linux/build-linux.sh` (CI: Ubuntu 22.04, for a low glibc requirement) |
+| macOS | `Jobbsok-<version>-macos-universal.dmg` (Intel and Apple silicon) | `packaging/macos/build-dmg.sh` |
+| Windows | `Jobbsok-<version>-windows-x64-setup.exe` (per-user installer) and a portable `.zip` | Inno Setup, `packaging/windows/jobbsok.iss` |
+
+Local Linux build: `cargo build --release -p jobbsok && ./packaging/linux/build-linux.sh` (output in `dist/linux/`).
+The `.rpm` has the same package name as the Python version's, so installing it upgrades that one.
+Installed on Linux, the app needs only fontconfig; Wayland, xkbcommon and OpenGL are loaded on demand. Claude Code must be
+installed and logged in on every system for the AI features (`claude` in PATH, or set its path in Settings).
+
+Not code signed: macOS asks you to confirm the first start (right-click, Open) and Windows SmartScreen shows a warning ("More info",
+"Run anyway"). Signing needs an Apple developer certificate (set `CODESIGN_IDENTITY`, then notarize) and a Windows code-signing certificate.
+Verified here: the Linux packages (file lists, dependencies, desktop file, AppStream, and the binary extracted from the `.deb` starts
+and renders). The macOS and Windows scripts and the workflow are syntax-checked only; they have not been run on those systems.

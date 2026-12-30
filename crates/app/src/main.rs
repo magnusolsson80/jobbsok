@@ -305,6 +305,8 @@ fn maybe_auto_refresh(win: &MainWindow, store: &Arc<Store>, cancel: &Arc<AtomicB
 
 fn main() -> Result<(), slint::PlatformError> {
     if std::env::args().any(|a| a == "--search") { run_background(); }
+    // Lets the desktop match the window to its .desktop file (icon, grouping) on Wayland and X11.
+    let _ = slint::set_xdg_app_id("io.github.magnusolsson80.Jobbsok");
     let store = Arc::new(Store::open(&paths::db_path()).expect("could not open the database"));
     let win = MainWindow::new()?;
     reload(&win, &store);

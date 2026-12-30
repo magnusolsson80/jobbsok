@@ -57,10 +57,12 @@ pub fn open(id: String, store: Arc<Store>) {
         let ok = arboard::Clipboard::new().and_then(|mut c| c.set_text(t.to_string())).is_ok();
         if let Some(w) = w.upgrade() { w.set_message(if ok { "Kopierat" } else { "Kunde inte kopiera" }.into()); }
     } });
-    w.on_open_mail(|to, subject, body| {
+    w.on_open_mail({ let w = w.as_weak(); move |to, subject, body| {
         let valid = !to.contains(['\n', '\r', '?', '&', ' ']) && to.contains('@');
-        if valid { crate::open_external(&mail::mailto_uri(&to, &subject, &body)); }
-    });
+        if !valid { return; }
+        let message = crate::open_mail_draft(&to, &subject, &body);
+        if let Some(w) = w.upgrade() { w.set_message(message.into()); }
+    } });
     generate(&w, id, store);
     let _ = w.show();
     CURRENT.with(|c| *c.borrow_mut() = Some(w));

@@ -220,12 +220,12 @@ fn save_docx(win: &MainWindow, store: &Store, id: &str, kind: &str) {
     let Some(job) = store.get_job(id).ok().flatten() else { return };
     let cfg = config::load();
     let sender = [cfg.sender_name.clone(), cfg.sender_address.clone(), cfg.sender_phone.clone(), cfg.sender_email.clone()];
-    let who = if job.employer.is_empty() { job.title.clone() } else { job.employer.clone() }.replace('/', "-");
+    let who = safe_file_name(&if job.employer.is_empty() { job.title.clone() } else { job.employer.clone() });
     let lang = jobbsok_core::letter::detect_language(if job.description.is_empty() { &job.title } else { &job.description });
     let (title, name) = if kind == "cv" {
-        ("Spara CV som Word-dokument", format!("CV – {} – {who}.docx", cfg.sender_name))
+        ("Spara CV som Word-dokument", safe_file_name(&format!("CV – {} – {who}.docx", cfg.sender_name)))
     } else {
-        ("Spara brevet som Word-dokument", format!("{} – {who}.docx", if lang == "en" { "Cover letter" } else { "Personligt brev" }))
+        ("Spara brevet som Word-dokument", safe_file_name(&format!("{} – {who}.docx", if lang == "en" { "Cover letter" } else { "Personligt brev" })))
     };
     let Some(mut path) = rfd::FileDialog::new().set_title(title).set_file_name(&name).add_filter("Word-dokument (.docx)", &["docx"]).save_file() else { return };
     if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("docx")) { path.set_extension("docx"); }
@@ -270,13 +270,35 @@ fn start_mail(win: &MainWindow, store: Arc<Store>, ids: Option<Vec<String>>) {
     });
 }
 
-/// Opens a link or a mailto: address in the system's default program. Only http(s) and mailto are ever opened.
+/// Opens a link or a mailto: address with the system's own mechanism (the default browser or mail program on Linux,
+/// macOS and Windows). Only http(s) and mailto are ever opened.
 fn open_external(url: &str) {
     if !(url.starts_with("https://") || url.starts_with("http://") || url.starts_with("mailto:")) { return; }
-    #[cfg(target_os = "linux")] let cmd = "xdg-open";
-    #[cfg(target_os = "macos")] let cmd = "open";
-    #[cfg(target_os = "windows")] let cmd = "explorer";
-    let _ = std::process::Command::new(cmd).arg(url).spawn();
+    let _ = open::that_detached(url);
+}
+
+/// Longest `mailto:` link that every system opens intact (Windows cuts links at about 2000 characters).
+const MAX_MAILTO: usize = 1800;
+
+/// Opens the user's mail program with a draft. If the text is too long for a link it is put on the clipboard instead, and
+/// the returned message says so. Nothing is ever sent by the app.
+pub fn open_mail_draft(to: &str, subject: &str, body: &str) -> String {
+    let full = jobbsok_core::mail::mailto_uri(to, subject, body);
+    if full.len() <= MAX_MAILTO {
+        open_external(&full);
+        return "Öppnade ditt mejlprogram. Inget har skickats.".into();
+    }
+    let copied = copy_to_clipboard(body);
+    open_external(&jobbsok_core::mail::mailto_uri(to, subject, ""));
+    if copied { "Texten är för lång för en mejllänk. Den är kopierad: klistra in den i mejlet. Inget har skickats.".into() }
+    else { "Texten är för lång för en mejllänk och kunde inte kopieras. Använd Kopiera och klistra in den i mejlet.".into() }
+}
+
+/// A file name that every system accepts (Windows rejects \ / : * ? " < > | and control characters).
+pub fn safe_file_name(name: &str) -> String {
+    let cleaned: String = name.chars().map(|c| if c.is_control() || "\\/:*?\"<>|".contains(c) { '-' } else { c }).collect();
+    let trimmed = cleaned.trim().trim_end_matches('.').trim().to_string();
+    trimmed.chars().take(120).collect()
 }
 
 fn open_url(url: &str) { open_external(url); }
@@ -366,8 +388,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let to = s.get_job(&id).ok().flatten().and_then(|j| j.apply).and_then(|a| a["email"].as_str().map(String::from)).unwrap_or_default();
         let to = if to.contains('@') && !to.contains(['\n', '\r', ' ', '?', '&']) { to } else { String::new() };
         let (subject, body) = jobbsok_core::compose::split_subject(&text);
-        open_external(&jobbsok_core::mail::mailto_uri(&to, &subject, &body));
-        if let Some(w) = w.upgrade() { w.set_search_status("Öppnade ditt mejlprogram. Inget har skickats.".into()); }
+        let message = open_mail_draft(&to, &subject, &body);
+        if let Some(w) = w.upgrade() { w.set_search_status(message.into()); }
     } });
     win.on_save_doc_edit({ let s = store.clone(); move |id, kind, t| {
         match kind.as_str() {
@@ -438,4 +460,17 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     win.run()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_names_are_valid_on_every_system() {
+        assert_eq!(safe_file_name("CV – Test – A/B: C*D?.docx"), "CV – Test – A-B- C-D-.docx");
+        assert_eq!(safe_file_name("  rapport...  "), "rapport");
+        assert_eq!(safe_file_name("a\u{0}b\"c<d>e|f\\g"), "a-b-c-d-e-f-g");
+        assert_eq!(safe_file_name(&"x".repeat(300)).chars().count(), 120);
+    }
 }

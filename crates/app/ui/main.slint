@@ -1,3 +1,5 @@
+import "fonts/OpenSans-Regular.ttf";
+import "fonts/OpenSans-Bold.ttf";
 import { Palette, Button, ScrollView, TextEdit, LineEdit, Switch, SpinBox, ComboBox, VerticalBox, HorizontalBox } from "std-widgets.slint";
 
 export struct JobItem {
@@ -102,6 +104,7 @@ component TabButton inherits Rectangle {
 }
 
 export component MainWindow inherits Window {
+    default-font-family: "Open Sans";
     title: "Jobbsök";
     icon: @image-url("../../../packaging/icons/jobbsok-256.png");
     preferred-width: 1180px;
@@ -390,6 +393,7 @@ component Toggle inherits HorizontalLayout {
 }
 
 export component SettingsWindow inherits Window {
+    default-font-family: "Open Sans";
     title: "Inställningar";
     icon: @image-url("../../../packaging/icons/jobbsok-256.png");
     preferred-width: 720px;
@@ -602,6 +606,7 @@ export component SettingsWindow inherits Window {
 }
 
 export component ReplyWindow inherits Window {
+    default-font-family: "Open Sans";
     title: "Svarsförslag";
     icon: @image-url("../../../packaging/icons/jobbsok-256.png");
     preferred-width: 720px;
@@ -659,6 +664,7 @@ export component ReplyWindow inherits Window {
 }
 
 export component AddAdWindow inherits Window {
+    default-font-family: "Open Sans";
     title: "Lägg till annons";
     icon: @image-url("../../../packaging/icons/jobbsok-256.png");
     preferred-width: 700px;
@@ -741,6 +747,7 @@ component Big inherits VerticalLayout {
 }
 
 export component OverviewWindow inherits Window {
+    default-font-family: "Open Sans";
     title: "Översikt";
     icon: @image-url("../../../packaging/icons/jobbsok-256.png");
     preferred-width: 760px;
@@ -837,6 +844,7 @@ export component OverviewWindow inherits Window {
 }
 
 export component JournalWindow inherits Window {
+    default-font-family: "Open Sans";
     title: "Sökjournal";
     icon: @image-url("../../../packaging/icons/jobbsok-256.png");
     preferred-width: 760px;
@@ -927,6 +935,7 @@ export component JournalWindow inherits Window {
 }
 
 export component ActivityWindow inherits Window {
+    default-font-family: "Open Sans";
     title: "Lägg till aktivitet";
     icon: @image-url("../../../packaging/icons/jobbsok-256.png");
     preferred-width: 560px;

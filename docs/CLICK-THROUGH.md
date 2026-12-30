@@ -11,11 +11,11 @@ cp ~/.local/share/jobbsok/jobs.db ~/jobbsok-trial/data/
 cp ~/.config/jobbsok/{config.json,rules.json,profile.csv,cv.txt,brevmall.txt} ~/jobbsok-trial/config/
 ```
 
-Unpack the package you built (or install the `.rpm`/`.deb`) and start it against the copy:
+The Linux build is one file. Copy it and start it against the copy:
 
 ```bash
-tar -xzf dist/linux/jobbsok-2.0.0-linux-x86_64.tar.gz -C ~/jobbsok-trial
-JOBSOK_DATA_DIR=~/jobbsok-trial/data JOBSOK_CONFIG_DIR=~/jobbsok-trial/config JOBSOK_NO_AUTO=1 ~/jobbsok-trial/usr/bin/jobbsok
+cp dist/linux/jobbsok-2.0.0-linux-x86_64 ~/jobbsok-trial/jobbsok
+JOBSOK_DATA_DIR=~/jobbsok-trial/data JOBSOK_CONFIG_DIR=~/jobbsok-trial/config JOBSOK_NO_AUTO=1 ~/jobbsok-trial/jobbsok
 ```
 
 `JOBSOK_NO_AUTO=1` stops the search that normally runs at start if the last one is old.
@@ -85,7 +85,7 @@ Tick each line. "Expect" is what should happen; anything else is a bug worth tel
 
 **Background run** (safe to try on the trial copy)
 ```bash
-JOBSOK_DATA_DIR=~/jobbsok-trial/data JOBSOK_CONFIG_DIR=~/jobbsok-trial/config ~/jobbsok-trial/usr/bin/jobbsok --search
+JOBSOK_DATA_DIR=~/jobbsok-trial/data JOBSOK_CONFIG_DIR=~/jobbsok-trial/config ~/jobbsok-trial/jobbsok --search
 ```
 - [ ] Expect: a line like "121 annonser, 2 nya" and a desktop notification; reminders in a second notification if something is due.
 
@@ -101,8 +101,7 @@ Switch only when the trial looks right.
 
 1. In the **Python app**: Inställningar > Material > Kopiera nu (a backup you can restore from either app).
 2. Turn off the Python timer and remove the Python install: `./install.sh --uninstall` in the Python project folder.
-3. Install the Rust package: `sudo dnf install ./dist/linux/jobbsok-2.0.0-1.fc45.x86_64.rpm`
-   (it has the same package name as the Python version's RPM, so it would upgrade that one if you had installed it).
+3. Put the single file where it will stay (for example `~/.local/bin/jobbsok`), or install the `.rpm`/`.deb`, which also add a menu entry.
 4. Start `jobbsok`, paste your goal text in Settings, then switch on "Sök automatiskt varje vardag".
 5. **Going back:** restore the backup from step 1 in the Python app (Inställningar > Material > Återställ från kopia…).
    Backups made by the Rust app also open in the Python app.

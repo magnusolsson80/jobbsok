@@ -75,25 +75,36 @@ Not yet ported: a visual editor for the candidate profile (it is edited as CSV t
 the Python app does is ported.
 Constraints carried over: the app never sends anything; Gmail is read-only; no API key, only `claude -p`.
 
-## Packaging
-One binary per system, no runtime to install. A native app cannot be cross-compiled from one machine, so each system builds on
-its own runner: `.github/workflows/build.yml` tests and packages on Linux, macOS and Windows, and publishes a GitHub release when
-a tag like `v2.0.0` is pushed (copy this folder to its own repository, or move the workflow to the repository root).
+## Packaging: one self-contained file per system
+The deliverable is one file that you copy anywhere and run. A native app cannot be cross-compiled from one machine, so each system
+builds on its own runner: `.github/workflows/build.yml` tests and builds on Linux, macOS and Windows, and publishes a GitHub release
+when a tag like `v2.0.0` is pushed (copy this folder to its own repository, or move the workflow to the repository root).
 
-| System | Package | Built by |
+| System | The file | What is inside / needed |
 |---|---|---|
-| Linux | `.tar.gz`, `.deb`, `.rpm` (about 10 MB each) | `packaging/linux/build-linux.sh` (CI: Ubuntu 22.04, for a low glibc requirement) |
-| macOS | `Jobbsok-<version>-macos-universal.dmg` (Intel and Apple silicon) | `packaging/macos/build-dmg.sh` |
-| Windows | `Jobbsok-<version>-windows-x64-setup.exe` (per-user installer) and a portable `.zip` | Inno Setup, `packaging/windows/jobbsok.iss` |
+| Windows | `Jobbsok-<version>-windows-x64.exe` (just the exe, no installer) | Everything, including the C runtime, fonts, icon and certificates. Needs nothing installed. |
+| macOS | `jobbsok-<version>-macos-universal` (one binary for Intel and Apple silicon); also `Jobbsok-<version>-macos-universal.dmg` with the same binary in an app bundle | Needs only macOS itself. Not Apple-signed (see below). |
+| Linux | `jobbsok-<version>-linux-x86_64` (one binary); `.tar.gz`, `.deb` and `.rpm` with the same binary plus a menu entry | Needs only the C library (glibc) and a desktop with X11 or Wayland and an OpenGL driver; software rendering is the fallback. |
+
+What is built into every binary: the database engine (SQLite), the HTTPS stack and its root certificates, the Open Sans font
+(Apache-2.0, `crates/app/ui/fonts/`), the app icon and all images. Fontconfig is loaded only if present, so the Linux binary does
+not link it. The program does not need Python, a web view, a runtime or any other library installed.
+
+What a program cannot carry inside itself, and so is still needed on the machine:
+- **Claude Code** (the `claude` command, logged in) for the AI features. The app calls it; there is no API key. Without it,
+  searching, filtering, notes, documents from your own text, backups and the journal still work. On Windows use the native
+  `claude.exe`; a `.cmd` wrapper from npm mangles the quoting of the arguments.
+- The system's own services: a browser and mail program to open links and drafts, the file dialog (Linux: xdg-desktop-portal,
+  present on GNOME and KDE), a notification service, and the scheduler (systemd user timer, launchd, Task Scheduler).
+- **The daily search points at the file's location.** Put the file where it will stay before you switch on "Sök automatiskt varje vardag".
 
 Local Linux build: `./packaging/build-release.sh && ./packaging/linux/build-linux.sh` (output in `dist/linux/`). The release script
 remaps local folder names, so the binary does not carry your home folder or project path; a plain `cargo build --release` does.
+The `.rpm` has the same package name as the Python version's, so installing it would upgrade that one.
 Trying the app on your real data: see `docs/CLICK-THROUGH.md`.
-The `.rpm` has the same package name as the Python version's, so installing it upgrades that one.
-Installed on Linux, the app needs only fontconfig; Wayland, xkbcommon and OpenGL are loaded on demand. Claude Code must be
-installed and logged in on every system for the AI features (`claude` in PATH, or set its path in Settings).
 
 Not code signed: macOS asks you to confirm the first start (right-click, Open) and Windows SmartScreen shows a warning ("More info",
 "Run anyway"). Signing needs an Apple developer certificate (set `CODESIGN_IDENTITY`, then notarize) and a Windows code-signing certificate.
-Verified here: the Linux packages (file lists, dependencies, desktop file, AppStream, and the binary extracted from the `.deb` starts
-and renders). The macOS and Windows scripts and the workflow are syntax-checked only; they have not been run on those systems.
+Verified here (Linux): the binary needs only libc/libm/libgcc_s; it starts and renders identically when fontconfig cannot be loaded;
+the packages (file lists, desktop file, AppStream) and the binary extracted from the `.deb` run. The macOS and Windows scripts and the
+workflow are syntax-checked only; they have not been run on those systems.

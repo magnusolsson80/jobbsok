@@ -45,7 +45,11 @@ pub fn windows_task_xml(exe: &Path, hour: i64) -> String {
 // ---------------------------------------------------------------- install / remove / status
 
 fn run(cmd: &str, args: &[&str]) -> Result<String, String> {
-    let out = Command::new(cmd).args(args).output().map_err(|e| format!("{cmd}: {e}"))?;
+    let mut command = Command::new(cmd);
+    command.args(args);
+    #[cfg(windows)]
+    { use std::os::windows::process::CommandExt; command.creation_flags(0x0800_0000); }   // no console window flashing up
+    let out = command.output().map_err(|e| format!("{cmd}: {e}"))?;
     if out.status.success() { Ok(String::from_utf8_lossy(&out.stdout).into_owned()) }
     else { Err(format!("{cmd} {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim())) }
 }

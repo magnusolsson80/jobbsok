@@ -1,0 +1,3 @@
+The fonts in this folder (OpenSans-Regular.ttf, OpenSans-Bold.ttf) are Open Sans, designed by Steve Matteson,
+copyright Google Inc., licensed under the Apache License, Version 2.0 (see LICENSE-Apache-2.0.txt).
+They are embedded in the Jobbsök binary so that text looks the same on every system and works without system fonts.

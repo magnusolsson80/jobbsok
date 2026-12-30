@@ -25,7 +25,11 @@ for n in 16 32 48 64 128 256 512; do
   install -Dm644 "$root/packaging/icons/jobbsok-$n.png" "$stage/usr/share/icons/hicolor/${n}x${n}/apps/$ID.png"
 done
 
-# tar.gz: the same tree, unpack into /usr/local or /usr
+# The single self-contained file: copy it anywhere and run it.
+install -Dm755 "$bin" "$out/jobbsok-$ver-linux-$arch_rpm"
+echo "built $out/jobbsok-$ver-linux-$arch_rpm"
+
+# tar.gz: the same tree (binary, desktop file, icons), unpack into /usr/local or /usr
 tar -C "$stage" --owner=0 --group=0 -czf "$out/jobbsok-$ver-linux-$arch_rpm.tar.gz" usr
 echo "built $out/jobbsok-$ver-linux-$arch_rpm.tar.gz"
 

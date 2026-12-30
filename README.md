@@ -42,6 +42,7 @@ notifications reached the desktop over D-Bus (search summary, and a follow-up re
 scratch copy). The macOS plist and the Windows task XML are generated and unit-tested but have not been run on those systems.
 
 Not yet ported: career pages for watched companies (Teamtailor/Greenhouse/Lever), formatted ad text (`description_fmt`),
-manual ads, follow-up and apply-mail drafts, manual ads (extract from pasted text),
-A-kassa settings page, backup settings, a visual profile editor, Sökjournal/Översikt, .docx export of letter and CV (the Python version has its own writer), backup, reminders, scheduler, packaging (CI template in `ci/build.yml`).
+manual ads (extract from pasted text), follow-up and apply-mail drafts, the A-kassa mode (settings page, Sökjournal, to-do lines
+in the notification), Översikt statistics, .docx export of letter and CV, backup (settings, weekly copy, restore), a visual
+profile editor, and packaging (CI template in `ci/build.yml`).
 Constraints carried over: the app never sends anything; Gmail is read-only; no API key, only `claude -p`.

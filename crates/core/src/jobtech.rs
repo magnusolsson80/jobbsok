@@ -101,7 +101,7 @@ fn apply_info_from_hit(hit: &Value) -> Option<String> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn make_job(hit: &Value, cfg: &Config, rules: &Rules, geo_key: &str, term: &str, seen: &mut HashSet<String>, watch: &str, scan: bool) -> Option<Job> {
+pub(crate) fn make_job(hit: &Value, cfg: &Config, rules: &Rules, geo_key: &str, term: &str, seen: &mut HashSet<String>, watch: &str, scan: bool, geo_pre: &str, source_in: &str) -> Option<Job> {
     let id = s(hit, &["id"]).to_string();
     if seen.contains(&id) { return None; }
     let title = s(hit, &["headline"]).trim().to_string();
@@ -118,7 +118,7 @@ fn make_job(hit: &Value, cfg: &Config, rules: &Rules, geo_key: &str, term: &str,
     }
 
     let (region, municipality) = (s(hit, &["workplace_address", "region"]).trim(), s(hit, &["workplace_address", "municipality"]).trim());
-    let geo = if geo_key == "remote" { "Distans" } else {
+    let geo = if !geo_pre.is_empty() { geo_pre } else if geo_key == "remote" { "Distans" } else {
         let g = if region == cfg.region_label { "Skåne" } else if cfg.nearby_municipalities.iter().any(|m| m == municipality) { "Nearby" } else { return None };
         if !cfg.commute_municipalities.iter().any(|m| m == municipality) { return None; }
         g
@@ -127,7 +127,7 @@ fn make_job(hit: &Value, cfg: &Config, rules: &Rules, geo_key: &str, term: &str,
     seen.insert(id.clone());
     let cv = assess_cv_match(hit, rules);
     let mut filtered = String::new();
-    let mut source = "platsbanken".to_string();
+    let mut source = if source_in.is_empty() { "platsbanken".to_string() } else { source_in.to_string() };
     if !included && !watch.is_empty() {
         if excluded_by.is_some() || !(cv.os > 0 || cv.stack >= 4) || cv.status == "TA BORT" { return None; }
     } else if !included {
@@ -145,7 +145,11 @@ fn make_job(hit: &Value, cfg: &Config, rules: &Rules, geo_key: &str, term: &str,
     }
 
     let mut description = strip_html(s(hit, &["description", "text"]));
-    if !filtered.is_empty() { description = description.chars().take(4000).collect(); }
+    let mut description_fmt = crate::markup::html_to_markup(s(hit, &["description", "text_formatted"]));
+    if !filtered.is_empty() {
+        description = description.chars().take(4000).collect();
+        description_fmt = description_fmt.chars().take(6000).collect();
+    }
     let published: String = s(hit, &["publication_date"]).chars().take(16).collect::<String>().replace('T', " ");
     let url = match s(hit, &["webpage_url"]) { "" => format!("{AD_URL}{id}"), u => u.to_string() };
     Some(Job {
@@ -155,7 +159,7 @@ fn make_job(hit: &Value, cfg: &Config, rules: &Rules, geo_key: &str, term: &str,
         status: cv.status.to_string(), reason: cv.reason, description,
         deadline: s(hit, &["application_deadline"]).chars().take(10).collect(),
         filtered, watched: watch.to_string(), source, apply_json: apply_info_from_hit(hit).unwrap_or_default(),
-        description_fmt: String::new(),
+        description_fmt,
     })
 }
 
@@ -173,7 +177,7 @@ fn fetch_paged(api: &mut Api, cfg: &Config, rules: &Rules, term: &str, geo_key: 
         let Some(hits) = data["hits"].as_array().filter(|h| !h.is_empty()) else { break };
         let label = if term.is_empty() { "alla IT-annonser" } else { term };
         for hit in hits {
-            if let Some(job) = make_job(hit, cfg, rules, geo_key, label, seen, watch, scan) {
+            if let Some(job) = make_job(hit, cfg, rules, geo_key, label, seen, watch, scan, "", "") {
                 rows.push(job);
                 if kept(&rows) >= cfg.max_rows_per_term { break; }
             }
@@ -234,7 +238,11 @@ pub fn run_search(cfg: &Config, rules: &Rules, tax_cache: &mut serde_json::Map<S
         }
         jobs.extend(found);
     }
-    // Career pages for watched companies are not ported yet (see README).
+    // Career pages of watched companies that gave a link (Teamtailor, Greenhouse, Lever, ...).
+    if let Some(p) = progress { if cfg.watched_companies.iter().any(|w| !matching::entry_url(w).is_empty()) { p(plan.len(), plan.len() + 1, "karriärsidor", jobs.len()); } }
+    let (career_jobs, career_failures) = crate::careers::fetch_all(&cfg, rules, &mut seen, cancel)?;
+    jobs.extend(career_jobs);
+    api.failures += career_failures;
     let mut jobs = dedupe(jobs);
     for j in &mut jobs {
         if j.watched.is_empty() { j.watched = watched_match(&j.employer, &watched); }
@@ -258,17 +266,17 @@ mod tests {
     fn linux_ad_in_commuting_area_is_kept() {
         let mut seen = HashSet::new();
         let h = hit("1", "Linux engineer", "Linux, ansible, kubernetes, terraform, git, docker", "Lund");
-        let job = make_job(&h, &cfg(), &Rules::defaults(), "region", "linux", &mut seen, "", false).expect("job");
+        let job = make_job(&h, &cfg(), &Rules::defaults(), "region", "linux", &mut seen, "", false, "", "").expect("job");
         assert_eq!(job.status, "BEHÅLL");
         assert_eq!(job.geo, "Skåne");
         assert!(job.filtered.is_empty());
-        assert!(make_job(&h, &cfg(), &Rules::defaults(), "region", "linux", &mut seen, "", false).is_none(), "seen ads are skipped");
+        assert!(make_job(&h, &cfg(), &Rules::defaults(), "region", "linux", &mut seen, "", false, "", "").is_none(), "seen ads are skipped");
     }
 
     #[test]
     fn ad_outside_commuting_area_is_skipped() {
         let h = hit("2", "Linux engineer", "Linux, ansible, kubernetes", "Ystad");
-        assert!(make_job(&h, &cfg(), &Rules::defaults(), "region", "linux", &mut HashSet::new(), "", false).is_none());
+        assert!(make_job(&h, &cfg(), &Rules::defaults(), "region", "linux", &mut HashSet::new(), "", false, "", "").is_none());
     }
 
     #[test]
@@ -276,7 +284,7 @@ mod tests {
         let h = hit("3", "Windows-tekniker Linux", "Linux ansible kubernetes terraform", "Lund");
         let rules = Rules::defaults();
         if let Some(x) = first_title_match("Windows-tekniker Linux", &rules.exclude_terms) {
-            let job = make_job(&h, &cfg(), &rules, "region", "linux", &mut HashSet::new(), "", false);
+            let job = make_job(&h, &cfg(), &rules, "region", "linux", &mut HashSet::new(), "", false, "", "");
             if let Some(job) = job { assert!(job.filtered.contains(x.trim())); }
         }
     }

@@ -27,7 +27,11 @@ on Windows; weekdays at a chosen hour; missed runs are caught up), search at sta
 `auto_refresh_hours`, today's reminders in the status line, Word export of the letter and the tailored CV (`docx.rs`, no Word library; Spara som Word with a save dialog; the XML is
 byte-identical to the Python writer's), application mails for ads that say "apply by e-mail" (reference, closing and signature
 ensured by code) and follow-up / thank-you mails (Uppföljning: thank-you at Intervju, follow-up otherwise), all editable and saved,
-with Kopiera and Öppna som mejl (nothing is sent), and a Settings window (Sök, Sökord, AI, Material: places, coverage, watched companies, automation,
+with Kopiera and Öppna som mejl (nothing is sent), career pages for watched companies (`careers.rs`: Teamtailor, Greenhouse, SmartRecruiters, Personio, Ashby, Varbi, Workday and
+Lever, detected from the link in a watch-list entry "Name | link"; own-domain Teamtailor is probed), formatted ad text (headings,
+bullets, paragraphs, stored as light markup and shown in the detail view), and manually added ads (Lägg till annons: a link whose
+text is fetched, or pasted text; Claude reads out title, employer, place and deadline when you leave them empty; the same ad
+is added once), and a Settings window (Sök, Sökord, AI, Material: places, coverage, watched companies, automation,
 search-term lists with |whole-word| markers, model and Claude path with a status check, CV and letter import from .docx/.txt,
 your goal text, candidate profile with validation, answers to employer questions, sender details). Saving is lossless:
 unknown keys in `config.json` are kept, and Save without changes leaves config, rules and profile identical.
@@ -44,13 +48,17 @@ Verified: the generated systemd units pass `systemd-analyze verify`; a real `job
 notifications reached the desktop over D-Bus (search summary, and a follow-up reminder for an application made overdue in a
 scratch copy). The macOS plist and the Windows task XML are generated and unit-tested but have not been run on those systems.
 
+Verified against the Python app on real data: `html_to_markup` and `plain_to_markup` give identical text on 300 live ads and 450
+stored ones; all seven feed parsers (Greenhouse, Lever, Ashby, Teamtailor, Personio, Varbi, SmartRecruiters) give identical postings on
+real public feeds (Workday is untested live); the whole career-page pipeline gives the same 15 ads with identical status, score and
+text as Python for a six-company watch list; manual ads are identical on 40 real texts; a real search stores formatted text for
+all 165 ads, identical to the Python database. A real Teamtailor page was fetched and read out by Claude, and added.
+
 Verified: the generated .docx files open in LibreOffice (A4, two-page CV) and match the Python output byte for byte; real application
 and follow-up mails were drafted with `claude -p`.
 
-Not yet ported: career pages for watched companies (Teamtailor/Greenhouse/Lever), formatted ad text (`description_fmt`),
-manual ads (extract from pasted text), the A-kassa mode (settings page, Sökjournal, to-do lines
-in the notification), Översikt statistics, the Sökjournal .docx, backup (settings, weekly copy, restore), a visual
-profile editor, and packaging (CI template in `ci/build.yml`).
+Not yet ported: the A-kassa mode (settings page, Sökjournal and its .docx, to-do lines in the notification), Översikt statistics,
+backup (settings, weekly copy, restore), and a visual profile editor.
 Constraints carried over: the app never sends anything; Gmail is read-only; no API key, only `claude -p`.
 
 ## Packaging

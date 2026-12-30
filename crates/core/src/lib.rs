@@ -2,6 +2,7 @@
 pub mod assess;
 pub mod assess_pick;
 pub mod background;
+pub mod careers;
 pub mod claude;
 pub mod compose;
 pub mod config;
@@ -9,6 +10,8 @@ pub mod docx;
 pub mod jobtech;
 pub mod letter;
 pub mod mail;
+pub mod manual;
+pub mod markup;
 pub mod matching;
 pub mod rules;
 pub mod reminders;

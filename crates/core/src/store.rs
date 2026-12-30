@@ -52,7 +52,7 @@ pub struct JobRow {
     /// The score that is shown: the AI score when the ad is assessed, else the rule score (+ watch bonus).
     pub score: i64,
     pub scored_by_ai: bool,
-    pub description: String, pub deadline: String, pub user_state: String, pub notes: String,
+    pub description: String, pub description_fmt: String, pub deadline: String, pub user_state: String, pub notes: String,
     pub watched: String, pub filtered_reason: String, pub is_new: bool, pub expired: bool,
     pub ai: Option<Value>,
     pub letter: String,
@@ -121,7 +121,7 @@ impl Store {
             id: text(r, "id"), title: text(r, "title"), employer: text(r, "employer"), city: text(r, "city"),
             employment: text(r, "employment"), published: text(r, "published"), url: text(r, "url"),
             geo: text(r, "geo"), status: text(r, "status"), reason: text(r, "reason"), score, scored_by_ai: by_ai,
-            description: text(r, "description"), deadline: text(r, "deadline"), user_state: text(r, "user_state"),
+            description: text(r, "description"), description_fmt: text(r, "description_fmt"), deadline: text(r, "deadline"), user_state: text(r, "user_state"),
             notes: text(r, "notes"), watched, filtered_reason: text(r, "filtered_reason"),
             is_new: false, expired: false, ai,
             letter: text(r, "letter"),
@@ -340,6 +340,18 @@ impl Store {
 
     pub fn latest_finished_run_time(&self) -> Option<String> {
         self.db.lock().unwrap().query_row("SELECT finished FROM runs WHERE finished IS NOT NULL ORDER BY id DESC LIMIT 1", [], |r| r.get(0)).ok()
+    }
+
+    /// Adds an ad the user found themselves. It always shows in Nya jobb. The same ad gets the same id, so it is added once.
+    pub fn add_manual(&self, j: &Job) -> rusqlite::Result<String> {
+        let db = self.db.lock().unwrap();
+        let latest = Self::latest_run(&db);
+        db.execute(
+            "INSERT OR IGNORE INTO jobs(id,title,employer,city,region,employment,published,url,term,geo,status,reason,score,description,first_run,last_run,deadline,filtered_reason,manual,description_fmt,apply_json)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?15,?16,'',1,?17,?18)",
+            params![j.id, j.title, j.employer, j.city, j.region, j.employment, j.published, j.url, j.term, j.geo, j.status, j.reason, j.score,
+                    j.description, latest, j.deadline, j.description_fmt, j.apply_json])?;
+        Ok(j.id.clone())
     }
 
     pub fn save_apply_mail(&self, id: &str, mail: &Value) -> rusqlite::Result<()> {

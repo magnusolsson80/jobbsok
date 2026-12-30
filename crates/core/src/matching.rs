@@ -52,6 +52,9 @@ pub fn company_key(name: &str) -> String {
 /// Watch list entries may be "Name" or "Name | career page link". This returns the name.
 pub fn entry_name(entry: &str) -> &str { entry.split('|').next().unwrap_or("").trim() }
 
+/// The career-page link of a watch-list entry ("Name | link"), or empty.
+pub fn entry_url(entry: &str) -> &str { entry.split_once('|').map(|x| x.1.trim()).unwrap_or("") }
+
 pub fn watched_match(employer: &str, watched: &[String]) -> String {
     let ek = format!(" {} ", company_key(employer));
     for entry in watched {

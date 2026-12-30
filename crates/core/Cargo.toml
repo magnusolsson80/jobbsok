@@ -17,3 +17,8 @@ thiserror = "1"
 csv = "1"
 which = "6"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+html-escape = "0.2"
+url = "2"
+sha1 = "0.10"
+roxmltree = "0.20"
+encoding_rs = "0.8"

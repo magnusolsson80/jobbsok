@@ -11,6 +11,11 @@ export struct JobItem {
     expired: bool,
 }
 
+export struct AdBlock {
+    kind: string,
+    text: string,
+}
+
 export struct JobDetail {
     id: string,
     title: string,
@@ -100,6 +105,7 @@ export component MainWindow inherits Window {
 
     in property <[JobItem]> jobs;
     in property <JobDetail> detail;
+    in property <[AdBlock]> ad-blocks;
     in property <bool> has-detail;
     in property <int> inbox-count;
     in property <int> mine-count;
@@ -120,6 +126,7 @@ export component MainWindow inherits Window {
 
     callback refresh();
     callback open-settings();
+    callback open-add-ad();
     callback start-search();
     callback cancel-search();
     callback assess-one(string);
@@ -154,6 +161,7 @@ export component MainWindow inherits Window {
                 Rectangle { height: 16px; }
                 if !root.searching : Button { text: "Uppdatera"; clicked => { root.start-search(); } }
                 if root.searching : Button { text: "Avbryt"; clicked => { root.cancel-search(); } }
+                Button { text: "Lägg till annons"; clicked => { root.open-add-ad(); } }
                 Button { text: "Kolla svar"; enabled: !root.mail-busy && !root.searching; clicked => { root.check-all-mail(); } }
                 Button { text: "Inställningar"; clicked => { root.open-settings(); } }
                 Button { text: "Bedöm översta"; enabled: !root.ai-busy && !root.searching; clicked => { root.assess-top(); } }
@@ -321,7 +329,15 @@ export component MainWindow inherits Window {
                         edited(t) => { root.save-notes(root.detail.id, t); }
                     }
                     Text { text: "Annonstext"; font-weight: 700; }
-                    Text { text: root.detail.description; wrap: word-wrap; color: Palette.foreground; }
+                    for block in root.ad-blocks : VerticalLayout {
+                        if block.kind == "h" : Text { text: block.text; font-size: 15px; font-weight: 700; wrap: word-wrap; color: Palette.foreground; }
+                        if block.kind == "li" : HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: "•"; vertical-alignment: top; color: Palette.foreground; }
+                            Text { text: block.text; wrap: word-wrap; horizontal-stretch: 1; color: Palette.foreground; }
+                        }
+                        if block.kind == "p" : Text { text: block.text; wrap: word-wrap; color: Palette.foreground; }
+                    }
                 }
             }
         }
@@ -570,6 +586,65 @@ export component ReplyWindow inherits Window {
             Button { text: "Kopiera"; enabled: !root.busy && root.body != ""; clicked => { root.copy-body(root.body); } }
             Button { text: "Öppna som mejl"; enabled: !root.busy && root.body != "" && root.to != ""; clicked => { root.open-mail(root.to, root.subject, root.body); } }
             Button { text: "Stäng"; primary: true; clicked => { root.close-window(); } }
+        }
+    }
+}
+
+export component AddAdWindow inherits Window {
+    title: "Lägg till annons";
+    icon: @image-url("../../../packaging/icons/jobbsok-256.png");
+    preferred-width: 700px;
+    preferred-height: 760px;
+    min-width: 520px;
+    min-height: 480px;
+    background: Palette.background;
+
+    in-out property <string> link;
+    in-out property <string> ad-text;
+    in-out property <string> ad-title;
+    in-out property <string> ad-employer;
+    in-out property <string> ad-city;
+    in-out property <string> ad-deadline;
+    in property <string> status;
+    in property <bool> status-error;
+    in property <bool> busy;
+
+    callback fetch(string);
+    callback add(string, string, string, string, string, string);
+    callback cancel();
+
+    VerticalLayout {
+        padding: 16px; spacing: 12px;
+        ScrollView {
+            VerticalLayout {
+                spacing: 16px; alignment: start;
+                Section {
+                    title: "Länk (valfritt)"; hint: "Jobbsök försöker hämta texten. Går det inte, klistra in den nedan.";
+                    HorizontalLayout {
+                        spacing: 8px;
+                        LineEdit { text <=> root.link; placeholder-text: "https://…"; horizontal-stretch: 1; }
+                        Button { text: "Hämta text"; enabled: !root.busy; clicked => { root.fetch(root.link); } }
+                    }
+                }
+                Section { title: "Annonstext"; TextEdit { height: 220px; text <=> root.ad-text; wrap: word-wrap; } }
+                Section {
+                    title: "Uppgifter"; hint: "Lämnar du titel eller arbetsgivare tomma läser Claude ut dem ur texten.";
+                    Field { label: "Titel"; value <=> root.ad-title; }
+                    Field { label: "Arbetsgivare"; value <=> root.ad-employer; }
+                    Field { label: "Ort"; value <=> root.ad-city; }
+                    Field { label: "Sista ansökningsdag (ÅÅÅÅ-MM-DD)"; value <=> root.ad-deadline; }
+                }
+            }
+        }
+        Text { text: root.status; wrap: word-wrap; color: root.status-error ? #c05050 : Palette.foreground.with-alpha(0.75); }
+        HorizontalLayout {
+            spacing: 10px; alignment: end;
+            Button { text: "Avbryt"; clicked => { root.cancel(); } }
+            Button {
+                text: "Lägg till"; primary: true;
+                enabled: !root.busy && root.ad-text.character-count >= 120;
+                clicked => { root.add(root.link, root.ad-text, root.ad-title, root.ad-employer, root.ad-city, root.ad-deadline); }
+            }
         }
     }
 }

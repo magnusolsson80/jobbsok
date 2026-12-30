@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 slint::include_modules!();
 
+mod add_ui;
 mod reply_ui;
 mod settings_ui;
 
@@ -115,6 +116,9 @@ fn reload(win: &MainWindow, store: &Store) {
                 "followup" => (store.get_json(&format!("followup:{}", j.id)).and_then(|v| v.as_str().map(String::from)).unwrap_or_default(), String::new()),
                 _ => (j.letter.clone(), String::new()),
             };
+            let blocks: Vec<AdBlock> = jobbsok_core::markup::parse_markup(&jobbsok_core::markup::ad_markup(&j.description_fmt, &j.description)).into_iter()
+                .map(|b| AdBlock { kind: b.kind.into(), text: jobbsok_core::markup::strip_inline(&b.text).into() }).collect();
+            win.set_ad_blocks(ModelRc::from(Rc::new(VecModel::from(blocks))));
             win.set_doc_text(text.into());
             win.set_doc_warnings(warnings.into());
             win.set_detail(detail(&j));
@@ -367,6 +371,7 @@ fn main() -> Result<(), slint::PlatformError> {
             _ => {}
         }
     } });
+    win.on_open_add_ad({ let w = win.as_weak(); let s = store.clone(); move || { add_ui::open(w.clone(), s.clone()); } });
     win.on_open_settings({ let w = win.as_weak(); let s = store.clone(); move || { settings_ui::open(w.clone(), s.clone()); } });
     win.on_check_mail({ let w = win.as_weak(); let s = store.clone(); move |id| { if let Some(w) = w.upgrade() { start_mail(&w, s.clone(), Some(vec![id.to_string()])); } } });
     win.on_check_all_mail({ let w = win.as_weak(); let s = store.clone(); move || { if let Some(w) = w.upgrade() { start_mail(&w, s.clone(), None); } } });
@@ -380,6 +385,7 @@ fn main() -> Result<(), slint::PlatformError> {
     win.on_open_url(|u| open_url(&u));
     win.on_save_notes({ let s = store.clone(); move |id, t| { let _ = s.set_notes(&id, &t); } });
 
+    if std::env::var_os("JOBSOK_OPEN_ADD").is_some() { add_ui::open(win.as_weak(), store.clone()); }
     if std::env::var_os("JOBSOK_OPEN_SETTINGS").is_some() { settings_ui::open(win.as_weak(), store.clone()); }
     // Developer aid: JOBSOK_SNAPSHOT=file.ppm saves the first frame and exits.
     if let Some(path) = std::env::var_os("JOBSOK_SNAPSHOT") {

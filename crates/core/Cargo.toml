@@ -13,3 +13,5 @@ urlencoding = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 directories = "5"
 thiserror = "1"
+csv = "1"
+which = "6"

@@ -24,6 +24,14 @@ export struct JobDetail {
     stage: string,
     notes: string,
     score: int,
+    has-ai: bool,
+    ai-recommendation: string,
+    ai-summary: string,
+    ai-strength: string,
+    ai-risk: string,
+    ai-gap: string,
+    ai-reason: string,
+    ai-model: string,
 }
 
 component Chip inherits Rectangle {
@@ -85,6 +93,7 @@ export component MainWindow inherits Window {
     in property <int> filtered-count;
     in property <string> status-text;
     in property <bool> searching;
+    in property <bool> ai-busy;
     in property <string> search-status;
     in-out property <string> view: "hitta";
     in-out property <string> filter: "";
@@ -94,6 +103,8 @@ export component MainWindow inherits Window {
     callback refresh();
     callback start-search();
     callback cancel-search();
+    callback assess-one(string);
+    callback assess-top();
     callback select(string);
     callback set-stage(string, string);
     callback open-url(string);
@@ -113,6 +124,7 @@ export component MainWindow inherits Window {
                 Rectangle { height: 16px; }
                 if !root.searching : Button { text: "Uppdatera"; clicked => { root.start-search(); } }
                 if root.searching : Button { text: "Avbryt"; clicked => { root.cancel-search(); } }
+                Button { text: "Bedöm översta"; enabled: !root.ai-busy && !root.searching; clicked => { root.assess-top(); } }
                 Text { text: root.search-status; wrap: word-wrap; font-size: 12px; color: Palette.foreground.with-alpha(0.65); }
             }
         }
@@ -186,7 +198,36 @@ export component MainWindow inherits Window {
                         if root.detail.stage != "" && root.detail.stage != "dold" : Button { text: "Avslag"; clicked => { root.set-stage(root.detail.id, "avslag"); } }
                         if root.detail.url != "" : Button { text: "Öppna annonsen"; clicked => { root.open-url(root.detail.url); } }
                     }
-                    if root.detail.reason != "" : Text { text: root.detail.reason; wrap: word-wrap; color: Palette.foreground; }
+                    HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            text: root.detail.has-ai ? "Bedöm igen" : "Bedöm med AI";
+                            enabled: !root.ai-busy;
+                            clicked => { root.assess-one(root.detail.id); }
+                        }
+                    }
+                    if root.detail.has-ai : Rectangle {
+                        border-radius: 10px;
+                        background: Palette.alternate-background;
+                        VerticalLayout {
+                            padding: 14px; spacing: 6px;
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Rectangle {
+                                    height: 24px; width: 92px; border-radius: 12px;
+                                    background: root.detail.ai-recommendation == "SÖK" ? #2f855a : (root.detail.ai-recommendation == "UNDERSÖK" ? #b7791f : #9b4a4a);
+                                    Text { text: root.detail.ai-recommendation; color: white; font-weight: 700; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+                                Text { text: root.detail.ai-summary; vertical-alignment: center; color: Palette.foreground.with-alpha(0.7); }
+                            }
+                            Text { text: root.detail.ai-reason; wrap: word-wrap; color: Palette.foreground; }
+                            if root.detail.ai-strength != "" : Text { text: "Styrka: " + root.detail.ai-strength; wrap: word-wrap; color: Palette.foreground; }
+                            if root.detail.ai-risk != "" : Text { text: "Risk: " + root.detail.ai-risk; wrap: word-wrap; color: Palette.foreground; }
+                            if root.detail.ai-gap != "" : Text { text: "Att verifiera: " + root.detail.ai-gap; wrap: word-wrap; color: Palette.foreground; }
+                            Text { text: "Bedömt av Claude " + root.detail.ai-model; font-size: 11px; color: Palette.foreground.with-alpha(0.55); }
+                        }
+                    }
+                    if !root.detail.has-ai && root.detail.reason != "" : Text { text: root.detail.reason; wrap: word-wrap; color: Palette.foreground; }
                     Text { text: "Anteckningar"; font-weight: 700; }
                     TextEdit {
                         height: 90px;

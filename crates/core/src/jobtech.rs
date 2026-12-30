@@ -294,3 +294,19 @@ mod tests {
         assert_eq!(strip_html("<p>Hej &amp; välkommen</p><p>Nästa</p>"), "Hej & välkommen\n Nästa");
     }
 }
+
+/// Fetches one ad's full record from Jobtech (the stored text is sometimes cut short).
+pub fn fetch_ad(api: &mut Api, job_id: &str) -> Option<Value> {
+    api.get_json(&format!("{JOBSEARCH_API}/ad/{}", urlencoding::encode(job_id)))
+}
+
+/// Plain text of an ad record, or empty.
+pub fn ad_description(ad: &Value) -> String {
+    let d = &ad["description"];
+    let mut candidates: Vec<&Value> = vec![d, &d["text"], &d["text_formatted"], &d["html"]];
+    candidates.extend([&ad["description_text"], &ad["text"]]);
+    candidates.into_iter().filter_map(Value::as_str).find(|s| !s.trim().is_empty()).map(strip_html).unwrap_or_default()
+}
+
+/// Ads from Platsbanken can be fetched again; manual and career-page ads only have their saved text.
+pub fn has_remote_ad(job_id: &str) -> bool { !(job_id.starts_with("manual-") || job_id.starts_with("ats-")) }

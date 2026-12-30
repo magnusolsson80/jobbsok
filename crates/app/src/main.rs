@@ -1,4 +1,4 @@
-use jobbsok_core::{config, jobtech, paths, rules::Rules, JobRow, Store};
+use jobbsok_core::{config, jobtech, paths, rules::Rules, runner, JobRow, Store};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,8 +31,24 @@ fn item(j: &JobRow) -> JobItem {
     }
 }
 
+fn ai_text(j: &JobRow, key: &str) -> SharedString {
+    j.ai.as_ref().and_then(|a| a[key].as_str()).unwrap_or("").into()
+}
+
 fn detail(j: &JobRow) -> JobDetail {
+    let ai_summary = j.ai.as_ref().map(|a| {
+        let g = |k: &str| a[k].as_str().unwrap_or("").to_string();
+        format!("{} · {} · {} · spärr: {} · {}/100", g("category"), g("match"), g("source_quality"), g("blocker"), j.score)
+    }).unwrap_or_default();
     JobDetail {
+        has_ai: j.ai.is_some(),
+        ai_recommendation: ai_text(j, "recommendation"),
+        ai_summary: ai_summary.into(),
+        ai_strength: ai_text(j, "strength"),
+        ai_risk: ai_text(j, "risk"),
+        ai_gap: ai_text(j, "profile_gap"),
+        ai_reason: ai_text(j, "reason"),
+        ai_model: ai_text(j, "_model"),
         id: j.id.as_str().into(),
         title: j.title.as_str().into(),
         employer: j.employer.as_str().into(),
@@ -105,6 +121,29 @@ fn start_search(win: &MainWindow, store: Arc<Store>, cancel: Arc<AtomicBool>) {
     });
 }
 
+/// Assesses the given ads with Claude on a worker thread.
+fn start_assess(win: &MainWindow, store: Arc<Store>, ids: Vec<String>, cancel: Arc<AtomicBool>) {
+    if ids.is_empty() { win.set_search_status("De översta annonserna är redan bedömda".into()); return; }
+    cancel.store(false, Ordering::Relaxed);
+    win.set_ai_busy(true);
+    let cfg = config::load();
+    win.set_search_status(format!("AI-bedömning 0/{} · Claude {}", ids.len(), cfg.ai_model).into());
+    let weak = win.as_weak();
+    std::thread::spawn(move || {
+        let model = cfg.ai_model.clone();
+        let progress_weak = weak.clone();
+        let progress = move |n: usize, total: usize, _id: &str| {
+            let (w, msg) = (progress_weak.clone(), format!("AI-bedömning {n}/{total} · Claude {model}"));
+            let _ = slint::invoke_from_event_loop(move || { if let Some(w) = w.upgrade() { w.set_search_status(msg.into()); } });
+        };
+        let b = runner::assess_jobs(&store, &cfg, &ids, &cancel, &progress);
+        let msg = if b.errors == 0 { format!("{} annonser bedömda", b.done) } else { format!("{} bedömda, {} fel: {}", b.done, b.errors, b.last_error) };
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(w) = weak.upgrade() { w.set_ai_busy(false); w.set_search_status(msg.into()); w.invoke_refresh(); }
+        });
+    });
+}
+
 fn open_url(url: &str) {
     if !(url.starts_with("https://") || url.starts_with("http://")) { return; }
     #[cfg(target_os = "linux")] let cmd = "xdg-open";
@@ -135,6 +174,16 @@ fn main() -> Result<(), slint::PlatformError> {
         if let Some(w) = w.upgrade() { start_search(&w, s.clone(), c.clone()); }
     } });
     win.on_cancel_search({ let c = cancel.clone(); move || c.store(true, Ordering::Relaxed) });
+    win.on_assess_one({ let w = win.as_weak(); let s = store.clone(); let c = cancel.clone(); move |id| {
+        if let Some(w) = w.upgrade() { start_assess(&w, s.clone(), vec![id.to_string()], c.clone()); }
+    } });
+    win.on_assess_top({ let w = win.as_weak(); let s = store.clone(); let c = cancel.clone(); move || {
+        if let Some(w) = w.upgrade() {
+            let n = config::load().ai_top_n.max(1) as usize;
+            let ids: Vec<String> = s.list_jobs("hitta", "", "").unwrap_or_default().into_iter().filter(|j| j.ai.is_none()).take(n).map(|j| j.id).collect();
+            start_assess(&w, s.clone(), ids, c.clone());
+        }
+    } });
     win.on_open_url(|u| open_url(&u));
     win.on_save_notes({ let s = store.clone(); move |id, t| { let _ = s.set_notes(&id, &t); } });
 

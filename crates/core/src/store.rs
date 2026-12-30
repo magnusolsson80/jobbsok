@@ -264,6 +264,10 @@ impl Store {
             [id]).map(|_| ())
     }
 
+    pub fn save_description(&self, id: &str, text: &str) -> rusqlite::Result<()> {
+        self.db.lock().unwrap().execute("UPDATE jobs SET description=? WHERE id=?", params![text, id]).map(|_| ())
+    }
+
     pub fn get_json(&self, key: &str) -> Option<Value> {
         let db = self.db.lock().unwrap();
         let v: String = db.query_row("SELECT value FROM kv WHERE key=?", [key], |r| r.get(0)).ok()?;

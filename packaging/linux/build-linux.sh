@@ -17,6 +17,8 @@ out="$root/dist/linux"; work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 mkdir -p "$out"
 stage="$work/stage"
 install -Dm755 "$bin" "$stage/usr/bin/jobbsok"
+install -Dm644 "$root/LICENSE" "$stage/usr/share/licenses/jobbsok/LICENSE"
+install -Dm644 "$root/THIRD-PARTY-LICENSES.md" "$stage/usr/share/licenses/jobbsok/THIRD-PARTY-LICENSES.md"
 install -Dm644 "$here/$ID.desktop" "$stage/usr/share/applications/$ID.desktop"
 sed "s/@VERSION@/$ver/; s/@DATE@/$date/" "$here/$ID.metainfo.xml" > "$work/metainfo.xml"
 install -Dm644 "$work/metainfo.xml" "$stage/usr/share/metainfo/$ID.metainfo.xml"

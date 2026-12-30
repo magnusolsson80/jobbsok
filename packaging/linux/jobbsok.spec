@@ -7,7 +7,7 @@ Name:           jobbsok
 Version:        @VERSION@
 Release:        1%{?dist}
 Summary:        Search, rank and follow up jobs with AI help
-License:        LicenseRef-proprietary
+License:        MIT
 Source0:        stage.tar.gz
 ExclusiveArch:  x86_64 aarch64
 Requires:       fontconfig
@@ -29,6 +29,8 @@ The app never sends anything on your behalf.
 cp -a usr %{buildroot}/usr
 
 %files
+%license %{_datadir}/licenses/jobbsok/LICENSE
+%{_datadir}/licenses/jobbsok/THIRD-PARTY-LICENSES.md
 %{_bindir}/jobbsok
 %{_datadir}/applications/%{appid}.desktop
 %{_datadir}/metainfo/%{appid}.metainfo.xml

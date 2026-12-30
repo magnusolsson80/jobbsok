@@ -6,7 +6,7 @@ members = ["crates/core", "crates/app"]
 version = "2.0.0"
 rust-version = "1.89"
 edition = "2021"
-license = "LicenseRef-proprietary"
+license = "MIT"
 
 [profile.release]
 lto = true

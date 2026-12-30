@@ -86,6 +86,8 @@ Programmet är en enda fil per system. Färdiga filer byggs automatiskt av GitHu
 | **macOS** | `Jobbsok-<version>-macos-universal.dmg` (eller den enda filen `jobbsok-<version>-macos-universal`) | Dra programmet till Program. Första gången: högerklicka, Öppna. Fungerar på både Intel och Apple silicon. |
 | **Linux** | `jobbsok-<version>-linux-x86_64`, eller `.deb`, `.rpm` och `.tar.gz` med menyval | `chmod +x jobbsok-*-linux-x86_64 && ./jobbsok-*-linux-x86_64` |
 
+<a href="https://slint.dev"><img src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png" alt="Made with Slint" width="150"></a>
+
 Allt som behövs finns i filen: databasmotor, typsnitt, ikoner och certifikat. På Linux behövs bara systemets C-bibliotek och ett
 skrivbord med X11 eller Wayland. Flytta filen dit den ska ligga **innan** du slår på den dagliga sökningen, eftersom schemat pekar
 på filens plats.
@@ -130,5 +132,10 @@ och hur varje del har kontrollerats) och en checklista för att prova programmet
 
 ## Licens
 
-Ingen öppen licens är vald ännu, så tills vidare gäller alla rättigheter förbehållna. Typsnittet Open Sans som är inbyggt i programmet
-är licensierat under Apache License 2.0 (se `crates/app/ui/fonts/`).
+Jobbsök är fri programvara under **MIT-licensen** (se [LICENSE](LICENSE)): du får använda, ändra och sprida programmet fritt.
+
+Programmet bygger på andras arbete:
+- **[Slint](https://slint.dev)** (gränssnittet) används under Slints gratislicens för skrivbordsprogram. Den kräver att programmet visar
+  Slints märke, vilket görs i dialogen *Om Jobbsök* (längst ned i sidofältet) och med märket här ovan.
+- **Open Sans** (typsnittet) är licensierat under Apache License 2.0 (se `crates/app/ui/fonts/`).
+- Övriga bibliotek (Rust-paket) och deras licenser finns i [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).

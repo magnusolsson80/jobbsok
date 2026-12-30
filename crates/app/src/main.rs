@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 slint::include_modules!();
 
+mod about_ui;
 mod add_ui;
 mod journal_ui;
 mod overview_ui;
@@ -404,6 +405,7 @@ fn main() -> Result<(), slint::PlatformError> {
             _ => {}
         }
     } });
+    win.on_open_about(|| about_ui::open());
     win.on_open_overview({ let w = win.as_weak(); let s = store.clone(); move || { overview_ui::open(w.clone(), s.clone()); } });
     win.on_open_journal({ let w = win.as_weak(); let s = store.clone(); move || { journal_ui::open(w.clone(), s.clone()); } });
     win.on_save_applied({ let w = win.as_weak(); let s = store.clone(); move |id, date, via| {
@@ -441,6 +443,7 @@ fn main() -> Result<(), slint::PlatformError> {
     win.on_open_url(|u| open_url(&u));
     win.on_save_notes({ let s = store.clone(); move |id, t| { let _ = s.set_notes(&id, &t); } });
 
+    if std::env::var_os("JOBSOK_OPEN_ABOUT").is_some() { about_ui::open(); }
     if std::env::var_os("JOBSOK_OPEN_OVERVIEW").is_some() { overview_ui::open(win.as_weak(), store.clone()); }
     if std::env::var_os("JOBSOK_OPEN_JOURNAL").is_some() { journal_ui::open(win.as_weak(), store.clone()); }
     if std::env::var_os("JOBSOK_OPEN_ADD").is_some() { add_ui::open(win.as_weak(), store.clone()); }

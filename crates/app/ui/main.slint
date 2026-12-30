@@ -1,6 +1,6 @@
 import "fonts/OpenSans-Regular.ttf";
 import "fonts/OpenSans-Bold.ttf";
-import { Palette, Button, ScrollView, TextEdit, LineEdit, Switch, SpinBox, ComboBox, VerticalBox, HorizontalBox } from "std-widgets.slint";
+import { Palette, AboutSlint, Button, ScrollView, TextEdit, LineEdit, Switch, SpinBox, ComboBox, VerticalBox, HorizontalBox } from "std-widgets.slint";
 
 export struct JobItem {
     id: string,
@@ -144,6 +144,7 @@ export component MainWindow inherits Window {
     callback open-settings();
     callback open-add-ad();
     callback open-overview();
+    callback open-about();
     callback open-journal();
     callback save-applied(string, string, int);
     callback start-search();
@@ -172,7 +173,7 @@ export component MainWindow inherits Window {
             width: 190px;
             background: Palette.alternate-background;
             VerticalLayout {
-                padding: 12px; spacing: 4px; alignment: start;
+                padding: 12px; spacing: 4px;
                 Text { text: "Jobbsök"; font-size: 20px; font-weight: 800; color: Palette.foreground; }
                 Rectangle { height: 8px; }
                 TabButton { label: "Nya jobb"; badge: root.inbox-count; active: root.view == "hitta"; clicked => { root.view = "hitta"; root.filter = ""; root.refresh(); } }
@@ -187,6 +188,12 @@ export component MainWindow inherits Window {
                 Button { text: "Inställningar"; clicked => { root.open-settings(); } }
                 Button { text: "Bedöm översta"; enabled: !root.ai-busy && !root.searching; clicked => { root.assess-top(); } }
                 Text { text: root.search-status; wrap: word-wrap; font-size: 12px; color: Palette.foreground.with-alpha(0.65); }
+                Rectangle { vertical-stretch: 1; }
+                Rectangle {
+                    height: 26px;
+                    Text { text: "Om Jobbsök"; font-size: 12px; color: Palette.foreground.with-alpha(0.6); vertical-alignment: center; }
+                    TouchArea { clicked => { root.open-about(); } }
+                }
             }
         }
 
@@ -1012,5 +1019,39 @@ export component ActivityWindow inherits Window {
         if root.error != "" : Text { text: root.error; wrap: word-wrap; color: #c05050; }
         Rectangle { vertical-stretch: 1; }
         HorizontalLayout { spacing: 10px; alignment: end; Button { text: "Avbryt"; clicked => { root.cancel(); } } Button { text: "Lägg till"; primary: true; clicked => { root.save(); } } }
+    }
+}
+
+export component AboutWindow inherits Window {
+    title: "Om Jobbsök";
+    icon: @image-url("../../../packaging/icons/jobbsok-256.png");
+    default-font-family: "Open Sans";
+    preferred-width: 520px;
+    preferred-height: 560px;
+    min-width: 420px;
+    min-height: 460px;
+    background: Palette.background;
+
+    in property <string> version;
+
+    // Developer aid for screenshots: JOBSOK_THEME=light|dark forces the colour scheme instead of following the system.
+    public function apply-theme(theme: string) {
+        if theme == "light" { Palette.color-scheme = ColorScheme.light; }
+        if theme == "dark" { Palette.color-scheme = ColorScheme.dark; }
+    }
+
+    callback close-window();
+
+    VerticalLayout {
+        padding: 20px; spacing: 10px; alignment: start;
+        Text { text: "Jobbsök"; font-size: 26px; font-weight: 800; color: Palette.foreground; }
+        Text { text: "Version " + root.version; color: Palette.foreground.with-alpha(0.7); }
+        Text { text: "Din personliga jobbsökarassistent. Programmet söker, rangordnar och hjälper dig följa upp. Det skickar aldrig något åt dig."; wrap: word-wrap; color: Palette.foreground; }
+        Text { text: "MIT-licens. Copyright © 2026 Magnus Olsson."; color: Palette.foreground; }
+        Text { text: "Typsnitt: Open Sans (Apache-2.0). Alla ingående bibliotek och deras licenser står i THIRD-PARTY-LICENSES.md i projektets repository: github.com/magnusolsson80/jobbsok"; wrap: word-wrap; font-size: 12px; color: Palette.foreground.with-alpha(0.7); }
+        Rectangle { height: 6px; }
+        AboutSlint { }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout { alignment: end; Button { text: "Stäng"; primary: true; clicked => { root.close-window(); } } }
     }
 }

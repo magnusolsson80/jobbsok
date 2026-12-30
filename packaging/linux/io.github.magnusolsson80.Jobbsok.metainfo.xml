@@ -5,7 +5,7 @@
   <developer id="io.github.magnusolsson80"><name>Magnus Olsson</name></developer>
   <summary>Sök, rangordna och följ upp jobb</summary>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>LicenseRef-proprietary</project_license>
+  <project_license>MIT</project_license>
   <description>
     <p>Jobbsök söker dagligen i Platsbanken, bedömer annonserna mot ditt CV och hjälper dig med brev, anpassat CV, intervjuförberedelse, uppföljning och svar på arbetsgivarens mejl. AI-funktionerna använder Claude via kommandoraden. Appen skickar aldrig något på dina vägnar.</p>
   </description>

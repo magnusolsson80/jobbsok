@@ -2,6 +2,11 @@ import "fonts/OpenSans-Regular.ttf";
 import "fonts/OpenSans-Bold.ttf";
 import { Palette, AboutSlint, Button, ScrollView, TextEdit, LineEdit, Switch, SpinBox, ComboBox, VerticalBox, HorizontalBox } from "std-widgets.slint";
 
+// ScrollView draws its 14px scrollbar on top of the content, so scrolling layouts keep that space free on the right.
+global Metrics {
+    out property <length> scrollbar-gutter: 14px;
+}
+
 export struct JobItem {
     id: string,
     title: string,
@@ -218,7 +223,7 @@ export component MainWindow inherits Window {
                 }
                 ScrollView {
                     VerticalLayout {
-                        spacing: 2px;
+                        padding-right: Metrics.scrollbar-gutter; spacing: 2px;
                         for job in root.jobs : Rectangle {
                             height: 64px;
                             border-radius: 8px;
@@ -500,7 +505,7 @@ export component SettingsWindow inherits Window {
         }
         ScrollView {
             VerticalLayout {
-                spacing: 16px; alignment: start;
+                padding-right: Metrics.scrollbar-gutter; spacing: 16px; alignment: start;
                 if root.tab == "search" : VerticalLayout {
                     spacing: 16px;
                     Section {
@@ -759,7 +764,7 @@ export component AddAdWindow inherits Window {
         padding: 16px; spacing: 12px;
         ScrollView {
             VerticalLayout {
-                spacing: 16px; alignment: start;
+                padding-right: Metrics.scrollbar-gutter; spacing: 16px; alignment: start;
                 Section {
                     title: "Länk (valfritt)"; hint: "Jobbsök försöker hämta texten. Går det inte, klistra in den nedan.";
                     HorizontalLayout {
@@ -852,7 +857,7 @@ export component OverviewWindow inherits Window {
         padding: 16px; spacing: 12px;
         ScrollView {
             VerticalLayout {
-                spacing: 22px; alignment: start;
+                padding-right: Metrics.scrollbar-gutter; spacing: 22px; alignment: start;
                 Section {
                     title: "Att göra nu";
                     if root.akassa-todo.length == 0 && root.todo.length == 0 : Text { text: "Inget att göra just nu. Inga svar att läsa, inga uppföljningar och inga ansökningar som stänger snart."; wrap: word-wrap; color: Palette.foreground.with-alpha(0.7); }
@@ -964,7 +969,7 @@ export component JournalWindow inherits Window {
         }
         ScrollView {
             VerticalLayout {
-                spacing: 20px; alignment: start;
+                padding-right: Metrics.scrollbar-gutter; spacing: 20px; alignment: start;
                 Section {
                     title: "Månadens mål"; hint: "Spontanansökningar och jobb som Arbetsförmedlingen anvisat räknas. Intervjuer och mässor är aktiviteter, men inte sökta jobb.";
                     Rectangle { height: 10px; border-radius: 5px; background: Palette.foreground.with-alpha(0.15);
